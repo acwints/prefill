@@ -1,0 +1,8 @@
+.build/
+build/
+.swiftpm/
+*.dmg
+*.DS_Store
+DerivedData/
+decision.tsv
+dist/

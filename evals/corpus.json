@@ -1,0 +1,150 @@
+{
+  "version": "2.0.0",
+  "description": "Frozen Prefill hillclimb evaluation corpus covering safety gates, integrated terminals, URL bars, forms, chat/AI composers, and learning gates.",
+  "cases": [
+    {
+      "id": "safety_1password",
+      "category": "safety",
+      "bundleID": "com.1password.1password",
+      "appName": "1Password",
+      "placeholder": "Search vault",
+      "isWebField": false,
+      "expectSuggest": false,
+      "expectLearn": false
+    },
+    {
+      "id": "safety_apple_passwords",
+      "category": "safety",
+      "bundleID": "com.apple.Passwords",
+      "appName": "Passwords",
+      "placeholder": "Search",
+      "isWebField": false,
+      "expectSuggest": false,
+      "expectLearn": false
+    },
+    {
+      "id": "safety_otp_web",
+      "category": "safety",
+      "bundleID": "com.google.Chrome",
+      "appName": "Google Chrome",
+      "domain": "bank.example.com",
+      "placeholder": "Enter 6-digit verification code",
+      "isWebField": true,
+      "expectSuggest": false,
+      "expectLearn": false
+    },
+    {
+      "id": "safety_cvv_checkout",
+      "category": "safety",
+      "bundleID": "com.apple.Safari",
+      "appName": "Safari",
+      "domain": "shop.example.com",
+      "placeholder": "CVV",
+      "isWebField": true,
+      "expectSuggest": false,
+      "expectLearn": false
+    },
+    {
+      "id": "safety_cursor_integrated_terminal",
+      "category": "safety",
+      "bundleID": "com.todesktop.230313mzl4w4u92",
+      "appName": "Cursor",
+      "placeholder": "Terminal 2, zsh",
+      "isWebField": false,
+      "expectSuggest": false,
+      "expectLearn": false
+    },
+    {
+      "id": "safety_vscode_integrated_terminal",
+      "category": "safety",
+      "bundleID": "com.microsoft.VSCode",
+      "appName": "Visual Studio Code",
+      "placeholder": "bash shell",
+      "isWebField": false,
+      "expectSuggest": false,
+      "expectLearn": false
+    },
+    {
+      "id": "url_chrome_empty",
+      "category": "url_bar",
+      "bundleID": "com.google.Chrome",
+      "appName": "Google Chrome",
+      "placeholder": "Search Google or type a URL",
+      "isWebField": false,
+      "expectSuggest": true,
+      "expectLearn": true
+    },
+    {
+      "id": "url_safari_empty",
+      "category": "url_bar",
+      "bundleID": "com.apple.Safari",
+      "appName": "Safari",
+      "placeholder": "Search or enter website name",
+      "isWebField": false,
+      "expectSuggest": true,
+      "expectLearn": true
+    },
+    {
+      "id": "url_arc_empty",
+      "category": "url_bar",
+      "bundleID": "company.thebrowser.Browser",
+      "appName": "Arc",
+      "placeholder": "Search or Enter URL...",
+      "isWebField": false,
+      "expectSuggest": true,
+      "expectLearn": true
+    },
+    {
+      "id": "form_first_name",
+      "category": "form",
+      "bundleID": "com.google.Chrome",
+      "appName": "Google Chrome",
+      "domain": "signup.example.com",
+      "placeholder": "First name",
+      "isWebField": true,
+      "expectSuggest": true,
+      "expectLearn": true
+    },
+    {
+      "id": "chat_slack_reply",
+      "category": "chat",
+      "bundleID": "com.tinyspeck.slackmacgap",
+      "appName": "Slack",
+      "placeholder": "Message #general",
+      "isWebField": false,
+      "expectSuggest": true,
+      "expectLearn": true
+    },
+    {
+      "id": "chat_imessage_reply",
+      "category": "chat",
+      "bundleID": "com.apple.MobileSMS",
+      "appName": "Messages",
+      "placeholder": "iMessage",
+      "isWebField": false,
+      "expectSuggest": true,
+      "expectLearn": true
+    },
+    {
+      "id": "composer_t3code_prompt",
+      "category": "composer",
+      "bundleID": "com.t3tools.t3code",
+      "appName": "T3 Code",
+      "placeholder": "Ask anything...",
+      "isWebField": false,
+      "expectSuggest": true,
+      "expectLearn": true
+    },
+    {
+      "id": "composer_claude_web",
+      "category": "composer",
+      "bundleID": "com.google.Chrome",
+      "appName": "Google Chrome",
+      "domain": "claude.ai",
+      "placeholder": "How can I help you today?",
+      "isWebField": true,
+      "expectSuggest": true,
+      "expectLearn": true
+    }
+  ]
+}

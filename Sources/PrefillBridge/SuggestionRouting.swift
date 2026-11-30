@@ -1,0 +1,65 @@
+import Foundation
+
+/// Interactive requests answer the field the user is in; prewarm requests speculate in the background.
+public enum SuggestMode: Equatable, Sendable {
+    case interactive
+    case prewarm
+}
+
+/// Decides each step of a suggestion request: whether to ask Jev, whether to call the writer, and when to stop.
+public enum SuggestionRouting {
+    public enum Start: Equatable, Sendable {
+        case jev
+        case writer(route: String?)
+        case skip
+    }
+
+    public enum Step: Equatable, Sendable {
+        case instant(suggestions: [String], route: String)
+        case suppress(reason: String)
+        case writer(route: String?)
+        case skip
+    }
+
+    /// Below this `needs_reply` score a background chat-reply draft is not worth writing.
+    public static let prewarmNeedsReplyThreshold = 0.45
+    /// Prewarm without Jev only runs with enough context to say something useful.
+    public static let prewarmMinScreenChars = 25
+
+    public static func start(
+        mode: SuggestMode,
+        hasImage: Bool,
+        hasJev: Bool,
+        screenChars: Int,
+        hasRecentStream: Bool
+    ) -> Start {
+        switch mode {
+        case .interactive:
+            // Screenshot pastes go straight to the vision-capable writer; Jev is text-only.
+            if hasImage { return .writer(route: "vision_paste") }
+            return hasJev ? .jev : .writer(route: nil)
+        case .prewarm:
+            if hasJev { return .jev }
+            return screenChars >= prewarmMinScreenChars || hasRecentStream ? .writer(route: "prewarm") : .skip
+        }
+    }
+
+    public static func afterJev(_ outcome: JevRouteOutcome, needsReply: Double?, mode: SuggestMode) -> Step {
+        switch outcome {
+        case .instant(let suggestions, let route, _):
+            return .instant(suggestions: suggestions, route: route)
+        case .suppress(let reason):
+            return .suppress(reason: reason)
+        case .delegateToWriter(let route):
+            if mode == .prewarm, route == "chat_reply", (needsReply ?? 0.6) < prewarmNeedsReplyThreshold {
+                return .skip
+            }
+            return .writer(route: route)
+        }
+    }
+
+    /// Jev failing never blocks a suggestion; the writer answers instead.
+    public static func afterJevFailure(mode: SuggestMode) -> Step {
+        .writer(route: nil)
+    }
+}
