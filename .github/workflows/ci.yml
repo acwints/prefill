@@ -37,6 +37,16 @@ jobs:
           dotnet publish windows/Prefill.Windows.csproj -c Release -r win-x64 --self-contained -o dist/Prefill-win-x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item LICENSE dist/Prefill-win-x64/LICENSE.txt
+          $config = Get-Content dist/Prefill-win-x64/Prefill.runtimeconfig.json -Raw | ConvertFrom-Json
+          $assets = Get-Content windows/obj/project.assets.json -Raw | ConvertFrom-Json -AsHashtable
+          foreach ($framework in $config.runtimeOptions.includedFrameworks) {
+            $package = "$($framework.name.ToLowerInvariant()).runtime.win-x64/$($framework.version)"
+            foreach ($root in $assets.packageFolders.Keys) {
+              Get-ChildItem (Join-Path $root $package) -File -ErrorAction SilentlyContinue |
+                Where-Object Name -Match '^(LICENSE(\.TXT)?|THIRD-PARTY-NOTICES\.TXT)$' |
+                ForEach-Object { Copy-Item $_.FullName "dist/Prefill-win-x64/$($framework.name)-$($_.Name)" }
+            }
+          }
           Compress-Archive -Path dist/Prefill-win-x64 -DestinationPath dist/Prefill-windows-x64.zip
       - uses: actions/upload-artifact@v4
         with:
