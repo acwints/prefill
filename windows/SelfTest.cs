@@ -59,7 +59,13 @@ internal static class SelfTest
             var target = Task.Run(TargetField.Read).Result;
             Check(target?.Before == "Prefill fixture" && target.After.Length == 0, "UI Automation reads focused edit at caret");
             Check(NativeInput.Insert(target!.Window, " works ✓"), "Unicode insertion returned success");
-            WaitFor(() => File.Exists(Path.Combine(directory.FullName, "inserted")), "expected insertion");
+            try { WaitFor(() => File.Exists(Path.Combine(directory.FullName, "inserted")), "expected insertion"); }
+            catch (InvalidDataException)
+            {
+                var observed = Path.Combine(directory.FullName, "observed");
+                var value = File.Exists(observed) ? File.ReadAllText(observed) : "(no TextChanged event)";
+                throw new InvalidDataException($"Expected Unicode insertion in the test editor. Observed: {value}");
+            }
             File.WriteAllText(Path.Combine(directory.FullName, "focus-password"), "");
             WaitFor(() => File.Exists(Path.Combine(directory.FullName, "password-focused")), "password field focus");
             Check(Task.Run(TargetField.Read).Result is null, "password fields must not be read");
@@ -142,18 +148,24 @@ internal static class SelfTest
         form.Controls.Add(field);
         field.TextChanged += (_, _) =>
         {
+            File.WriteAllText(Path.Combine(directory, "observed"), field.Text);
             if (field.Text == "Prefill fixture works ✓") File.WriteAllText(Path.Combine(directory, "inserted"), "");
         };
         form.Shown += (_, _) =>
         {
             form.Activate();
-            field.Focus();
-            field.SelectionStart = field.TextLength;
-            File.WriteAllText(Path.Combine(directory, "ready"), "");
             timer.Start();
         };
         timer.Tick += (_, _) =>
         {
+            if (!File.Exists(Path.Combine(directory, "ready")))
+            {
+                if (NativeInput.ForegroundWindow() != form.Handle) return;
+                field.Focus();
+                field.Select(field.TextLength, 0);
+                File.WriteAllText(Path.Combine(directory, "ready"), "");
+                return;
+            }
             if (!File.Exists(Path.Combine(directory, "focus-password"))) return;
             password.Focus();
             File.WriteAllText(Path.Combine(directory, "password-focused"), "");
