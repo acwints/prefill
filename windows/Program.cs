@@ -164,15 +164,15 @@ internal sealed class PrefillApplication : ApplicationContext
         configuring = true;
         try
         {
-            using var form = new ProviderForm(settings, sessionKey);
+            using var form = new ProviderForm(settings);
             if (form.ShowDialog() != DialogResult.OK) return;
             var next = form.Settings;
             try
             {
                 _ = next.Endpoint();
                 next.Save();
+                sessionKey = form.ApiKey ?? next.KeepSessionKey(settings, sessionKey);
                 settings = next;
-                sessionKey = form.ApiKey;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
@@ -278,7 +278,7 @@ internal sealed class ProviderForm : Form
         openRouter.Checked ? WriterSettings.OpenRouter : WriterSettings.Compatible, endpoint.Text.Trim(), model.Text.Trim());
     internal string? ApiKey => string.IsNullOrWhiteSpace(key.Text) ? null : key.Text.Trim();
 
-    internal ProviderForm(WriterSettings current, string? sessionKey)
+    internal ProviderForm(WriterSettings current)
     {
         Text = "Prefill settings";
         StartPosition = FormStartPosition.CenterScreen;
@@ -293,7 +293,6 @@ internal sealed class ProviderForm : Form
         compatible.Checked = !anthropic.Checked && !openRouter.Checked;
         endpoint.Text = current.BaseUrl;
         model.Text = current.Model;
-        key.Text = sessionKey ?? string.Empty;
         compatible.CheckedChanged += (_, _) => endpoint.Enabled = compatible.Checked;
         endpoint.Enabled = compatible.Checked;
         var form = new TableLayoutPanel { ColumnCount = 2, Dock = DockStyle.Fill, Padding = new Padding(10) };

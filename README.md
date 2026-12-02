@@ -2,12 +2,12 @@
 
 ## Windows preview
 
-Prefill for Windows suggests a short continuation in supported text fields on Windows 11 x64. Extract the [Windows preview ZIP](https://github.com/acwints/prefill/releases/tag/windows-preview-1) and open `Prefill.exe`. Use **Settings** in the system tray to select Anthropic, OpenRouter, or an OpenAI-compatible provider. The default endpoint is local Ollama at `http://localhost:11434/v1` with the `llama3.2` model. The Windows preview executable is unsigned and may trigger SmartScreen.
+Prefill for Windows suggests a short continuation in supported text fields on Windows 11 x64. Extract the [Windows preview ZIP](https://github.com/acwints/prefill/releases/tag/windows-preview-2) and open `Prefill.exe`. Use **Settings** in the system tray to select Anthropic, OpenRouter, or an OpenAI-compatible provider. The default endpoint is local Ollama at `http://localhost:11434/v1` with the `llama3.2` model. The Windows preview executable is unsigned and may trigger SmartScreen.
 
 1. Place the caret in an editable field and press **Ctrl+Alt+Space** to request a suggestion.
 2. Review the preview beside the caret. Press **Ctrl+Alt+Enter** to insert it or **Ctrl+Alt+Backspace** to dismiss it.
 
-Prefill uses Windows UI Automation to identify the focused field and sends up to 600 characters before the caret and 120 after it to the configured provider. It skips password fields, selections, and controls that do not expose a supported editable caret. It rechecks the field before inserting text. Hosted providers receive the surrounding text when you request a suggestion. API keys entered in Settings are held for the session, or you can set `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, or `OPENAI_API_KEY` in your Windows environment.
+Prefill uses Windows UI Automation to identify the focused field and sends up to 600 characters before the caret and 120 after it to the configured provider. It skips password fields, selections, and controls that do not expose a supported editable caret. It rechecks the field before inserting text. Hosted providers receive the surrounding text when you request a suggestion. Enter API keys for custom endpoints in Settings. Keys entered there are held for the session and cleared if the provider or endpoint changes. You can set `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, or `OPENAI_API_KEY` for their official endpoints in your Windows environment.
 
 To build from source using the .NET 10 SDK on Windows:
 

@@ -39,12 +39,17 @@ internal sealed record WriterSettings(string Provider = "OpenAI compatible",
         throw new InvalidOperationException("Use an HTTPS provider URL or a local HTTP endpoint.");
     }
 
-    internal string? Key(string? sessionKey) => sessionKey ?? Environment.GetEnvironmentVariable(Provider switch
+    internal string? KeepSessionKey(WriterSettings previous, string? key) =>
+        Provider == previous.Provider && (Provider != Compatible || BaseUrl == previous.BaseUrl) ? key : null;
+
+    internal string? Key(string? sessionKey) => sessionKey ?? Provider switch
     {
-        Anthropic => "ANTHROPIC_API_KEY",
-        OpenRouter => "OPENROUTER_API_KEY",
-        _ => "OPENAI_API_KEY"
-    });
+        Anthropic => Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"),
+        OpenRouter => Environment.GetEnvironmentVariable("OPENROUTER_API_KEY"),
+        Compatible when Endpoint() is { Scheme: "https", Host: "api.openai.com", IsDefaultPort: true }
+            => Environment.GetEnvironmentVariable("OPENAI_API_KEY"),
+        _ => null
+    };
 }
 
 internal static class Writer

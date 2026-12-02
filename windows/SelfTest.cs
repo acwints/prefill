@@ -20,7 +20,14 @@ internal static class SelfTest
             Check(Writer.Clean("world", target) == " world", "word boundary");
             Check(Writer.Clean("already there", target) is null, "duplicated suffix");
             Check(Writer.Clean("bad\tinput", target) is null, "unsafe control characters");
-            Check(new WriterSettings().Endpoint().IsLoopback, "local default");
+            var local = new WriterSettings();
+            Check(local.Endpoint().IsLoopback, "local default");
+            Check(local.Key(null) is null, "no cloud credentials for a local endpoint");
+            Check((local with { Model = "other" }).KeepSessionKey(local, "key") == "key", "same endpoint");
+            Check((local with { BaseUrl = "https://example.com/v1" }).KeepSessionKey(local, "key") is null,
+                "different endpoint must clear the key");
+            Check((local with { Provider = WriterSettings.Anthropic }).KeepSessionKey(local, "key") is null,
+                "different provider must clear the key");
             try
             {
                 _ = (new WriterSettings() with { BaseUrl = "http://example.com" }).Endpoint();
