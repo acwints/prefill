@@ -15,7 +15,6 @@ internal sealed record WriterSettings(string Provider = "OpenAI compatible",
     internal const string Anthropic = "Anthropic";
     internal const string OpenRouter = "OpenRouter";
     internal const string Compatible = "OpenAI compatible";
-    internal static readonly string[] Providers = [Compatible, Anthropic, OpenRouter];
 
     internal static WriterSettings Load()
     {
@@ -51,7 +50,7 @@ internal sealed record WriterSettings(string Provider = "OpenAI compatible",
 internal static class Writer
 {
     private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false })
-        { Timeout = TimeSpan.FromSeconds(15) };
+        { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 256 * 1024 };
 
     private const string Instructions =
         "Continue the text before the caret in this editable field. Return only a short, natural insertion. " +
@@ -90,7 +89,8 @@ internal static class Writer
 
         using var response = await Client.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException($"The provider returned HTTP {(int)response.StatusCode}. Check your key and model.");
+            throw new HttpRequestException($"The provider returned HTTP {(int)response.StatusCode}. Check your key and model.",
+                null, response.StatusCode);
 
         using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken),
             cancellationToken: cancellationToken);

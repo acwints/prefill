@@ -28,6 +28,7 @@ internal static class SelfTest
             }
             catch (InvalidOperationException) { }
             TestEditor();
+            TestWindowsEditors();
             Console.WriteLine("Prefill Windows self-test passed.");
             return 0;
         }
@@ -72,6 +73,51 @@ internal static class SelfTest
         var deadline = Stopwatch.StartNew();
         while (deadline.Elapsed < TimeSpan.FromSeconds(8) && !condition()) Thread.Sleep(25);
         Check(condition(), message);
+    }
+
+    private static void TestWindowsEditors()
+    {
+        var directory = Directory.CreateTempSubdirectory("prefill-windows-apps-");
+        try
+        {
+            var note = Path.Combine(directory.FullName, "sample.txt");
+            File.WriteAllText(note, "Notepad fixture");
+            var notepad = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "notepad.exe");
+            CheckEditor(notepad, "Notepad fixture", [note]);
+
+            var chrome = new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }
+                .Select(folder => Path.Combine(Environment.GetFolderPath(folder), "Google", "Chrome", "Application", "chrome.exe"))
+                .FirstOrDefault(File.Exists) ?? throw new FileNotFoundException("Chrome is missing from the Windows runner.");
+            var page = Path.Combine(directory.FullName, "sample.html");
+            File.WriteAllText(page, "<!doctype html><input aria-label='Test field' value='Chrome fixture' autofocus>");
+            CheckEditor(chrome, "Chrome fixture", ["--no-first-run", "--no-default-browser-check",
+                $"--user-data-dir={Path.Combine(directory.FullName, "chrome")}", new Uri(page).AbsoluteUri]);
+        }
+        finally { directory.Delete(true); }
+    }
+
+    private static void CheckEditor(string app, string expected, string[] arguments)
+    {
+        var start = new ProcessStartInfo(app) { UseShellExecute = false };
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        using var process = Process.Start(start) ?? throw new InvalidOperationException($"Could not start {app}.");
+        try
+        {
+            WaitFor(() =>
+            {
+                if (!NativeInput.IsOwnedBy(NativeInput.ForegroundWindow(), process.Id)) return false;
+                return Task.Run(TargetField.Read).Result is { } field && field.Before + field.After == expected;
+            }, $"{Path.GetFileName(app)} editable field");
+            Console.WriteLine($"Read the focused field in {Path.GetFileName(app)}.");
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit();
+            }
+        }
     }
 
     private static void Check(bool condition, string message)

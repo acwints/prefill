@@ -100,7 +100,7 @@ internal sealed class PrefillApplication : ApplicationContext
                 Notify("The provider returned no usable suggestion.");
                 return;
             }
-            if (!candidate.Matches(await Read(request.Token))) return;
+            if (!candidate.Matches(await Read(request.Token)) || !ReferenceEquals(pending, request)) return;
 
             if (!keys.Register(2, Keys.Enter) || !keys.Register(3, Keys.Back))
             {
@@ -267,12 +267,15 @@ internal sealed class PreviewWindow : Form
 
 internal sealed class ProviderForm : Form
 {
-    private readonly ComboBox provider = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+    private readonly RadioButton compatible = new() { Text = WriterSettings.Compatible, AutoSize = true };
+    private readonly RadioButton anthropic = new() { Text = WriterSettings.Anthropic, AutoSize = true };
+    private readonly RadioButton openRouter = new() { Text = WriterSettings.OpenRouter, AutoSize = true };
     private readonly TextBox endpoint = new() { Dock = DockStyle.Fill };
     private readonly TextBox model = new() { Dock = DockStyle.Fill };
     private readonly TextBox key = new() { Dock = DockStyle.Fill, UseSystemPasswordChar = true };
 
-    internal WriterSettings Settings => new(provider.Text, endpoint.Text.Trim(), model.Text.Trim());
+    internal WriterSettings Settings => new(anthropic.Checked ? WriterSettings.Anthropic :
+        openRouter.Checked ? WriterSettings.OpenRouter : WriterSettings.Compatible, endpoint.Text.Trim(), model.Text.Trim());
     internal string? ApiKey => string.IsNullOrWhiteSpace(key.Text) ? null : key.Text.Trim();
 
     internal ProviderForm(WriterSettings current, string? sessionKey)
@@ -283,19 +286,22 @@ internal sealed class ProviderForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
-        provider.Items.AddRange(WriterSettings.Providers);
-        provider.SelectedItem = WriterSettings.Providers.Contains(current.Provider) ? current.Provider : WriterSettings.Compatible;
+        var providers = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Dock = DockStyle.Fill };
+        providers.Controls.AddRange([compatible, anthropic, openRouter]);
+        anthropic.Checked = current.Provider == WriterSettings.Anthropic;
+        openRouter.Checked = current.Provider == WriterSettings.OpenRouter;
+        compatible.Checked = !anthropic.Checked && !openRouter.Checked;
         endpoint.Text = current.BaseUrl;
         model.Text = current.Model;
         key.Text = sessionKey ?? string.Empty;
-        provider.SelectedIndexChanged += (_, _) => endpoint.Enabled = provider.Text == WriterSettings.Compatible;
-        endpoint.Enabled = provider.Text == WriterSettings.Compatible;
+        compatible.CheckedChanged += (_, _) => endpoint.Enabled = compatible.Checked;
+        endpoint.Enabled = compatible.Checked;
         var form = new TableLayoutPanel { ColumnCount = 2, Dock = DockStyle.Fill, Padding = new Padding(10) };
         form.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
         form.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         foreach (var (label, input) in new (string, Control)[]
         {
-            ("Provider", provider), ("Base URL", endpoint), ("Model", model), ("API key (this session)", key)
+            ("Provider", providers), ("Base URL", endpoint), ("Model", model), ("API key (this session)", key)
         })
         {
             form.Controls.Add(new Label { Text = label, Anchor = AnchorStyles.Left, AutoSize = true });

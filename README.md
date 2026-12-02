@@ -2,7 +2,7 @@
 
 ## Windows preview
 
-Prefill for Windows suggests a short continuation in supported text fields on Windows 11 x64. Extract the Windows ZIP and open `Prefill.exe`. Use **Settings** in the system tray to select Anthropic, OpenRouter, or an OpenAI-compatible provider. The default endpoint is local Ollama at `http://localhost:11434/v1` with the `llama3.2` model. The Windows preview executable is unsigned and may trigger SmartScreen.
+Prefill for Windows suggests a short continuation in supported text fields on Windows 11 x64. Extract the [Windows preview ZIP](https://github.com/acwints/prefill/releases/tag/windows-preview-1) and open `Prefill.exe`. Use **Settings** in the system tray to select Anthropic, OpenRouter, or an OpenAI-compatible provider. The default endpoint is local Ollama at `http://localhost:11434/v1` with the `llama3.2` model. The Windows preview executable is unsigned and may trigger SmartScreen.
 
 1. Place the caret in an editable field and press **Ctrl+Alt+Space** to request a suggestion.
 2. Review the preview beside the caret. Press **Ctrl+Alt+Enter** to insert it or **Ctrl+Alt+Backspace** to dismiss it.
