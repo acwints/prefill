@@ -14,3 +14,32 @@ jobs:
         run: swift build -c release
       - name: Test
         run: swift test
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build and test
+        shell: pwsh
+        run: |
+          dotnet build windows/Prefill.Windows.csproj -c Release -p:PrefillTest=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exe = 'windows/bin/Release/net10.0-windows/Prefill.exe'
+          $test = Start-Process -FilePath $exe -ArgumentList '--self-test' -NoNewWindow -Wait -PassThru
+          if ($test.ExitCode -ne 0) { exit $test.ExitCode }
+      - name: Package Windows x64
+        shell: pwsh
+        run: |
+          dotnet publish windows/Prefill.Windows.csproj -c Release -r win-x64 --self-contained -o dist/Prefill-win-x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item LICENSE dist/Prefill-win-x64/LICENSE.txt
+          Compress-Archive -Path dist/Prefill-win-x64 -DestinationPath dist/Prefill-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prefill-windows-x64
+          path: dist/Prefill-windows-x64.zip
+          if-no-files-found: error

@@ -6,3 +6,5 @@ build/
 DerivedData/
 decision.tsv
 dist/
+windows/bin/
+windows/obj/

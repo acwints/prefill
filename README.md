@@ -1,5 +1,23 @@
 # Prefill
 
+## Windows preview
+
+Prefill for Windows suggests a short continuation in supported text fields on Windows 11 x64. Extract the Windows ZIP and open `Prefill.exe`. Use **Settings** in the system tray to select Anthropic, OpenRouter, or an OpenAI-compatible provider. The default endpoint is local Ollama at `http://localhost:11434/v1` with the `llama3.2` model. The Windows preview executable is unsigned and may trigger SmartScreen.
+
+1. Place the caret in an editable field and press **Ctrl+Alt+Space** to request a suggestion.
+2. Review the preview beside the caret. Press **Ctrl+Alt+Enter** to insert it or **Ctrl+Alt+Backspace** to dismiss it.
+
+Prefill uses Windows UI Automation to identify the focused field and sends up to 600 characters before the caret and 120 after it to the configured provider. It skips password fields, selections, and controls that do not expose a supported editable caret. It rechecks the field before inserting text. Hosted providers receive the surrounding text when you request a suggestion. API keys entered in Settings are held for the session, or you can set `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, or `OPENAI_API_KEY` in your Windows environment.
+
+To build from source using the .NET 10 SDK on Windows:
+
+```powershell
+dotnet run --project windows/Prefill.Windows.csproj
+dotnet publish windows/Prefill.Windows.csproj -c Release -r win-x64 --self-contained -o dist/Prefill-win-x64
+```
+
+## macOS
+
 A macOS menu bar app that suggests what to type in any text field, in any app.
 
 - Click a first-name field and it offers your name.
