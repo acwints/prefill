@@ -57,6 +57,7 @@ public enum ProviderResolver {
 
     public static func resolve(
         _ config: Config,
+        modelOverride: String? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> Result<ProviderEndpoint, ProviderError> {
         let kind = ProviderKind(setting: config.writerProvider)
@@ -65,14 +66,14 @@ public enum ProviderResolver {
             guard let key = nonEmpty(config.apiKey) ?? nonEmpty(environment["ANTHROPIC_API_KEY"]) else {
                 return .failure(.missingKey(.anthropic))
             }
-            return .success(ProviderEndpoint(kind: .anthropic, url: anthropicURL, apiKey: key, model: config.model))
+            return .success(ProviderEndpoint(kind: .anthropic, url: anthropicURL, apiKey: key, model: nonEmpty(modelOverride) ?? config.model))
 
         case .openrouter:
             guard let key = nonEmpty(config.openrouterApiKey) ?? nonEmpty(environment["OPENROUTER_API_KEY"]) else {
                 return .failure(.missingKey(.openrouter))
             }
             guard let url = completionsURL(base: openRouterBase) else { return .failure(.invalidBaseURL) }
-            return .success(ProviderEndpoint(kind: .openrouter, url: url, apiKey: key, model: config.model))
+            return .success(ProviderEndpoint(kind: .openrouter, url: url, apiKey: key, model: nonEmpty(modelOverride) ?? config.model))
 
         case .openai:
             guard let url = completionsURL(base: nonEmpty(config.openaiBaseURL) ?? defaultOpenAIBase) else {
@@ -83,7 +84,7 @@ public enum ProviderResolver {
                 kind: .openai,
                 url: url,
                 apiKey: key,
-                model: nonEmpty(config.openaiModel) ?? defaultOpenAIModel
+                model: nonEmpty(modelOverride) ?? nonEmpty(config.openaiModel) ?? defaultOpenAIModel
             ))
         }
     }

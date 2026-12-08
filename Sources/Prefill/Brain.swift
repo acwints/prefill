@@ -21,6 +21,7 @@ enum Brain {
     private static let queue = DispatchQueue(label: "prefill.brain", qos: .utility)
     private static let lock = NSLock()
     private static var _running = false
+    private static var _lastFailure = Date.distantPast
     /// Claims the single consolidation slot; false if a run is already in progress.
     private static func claimRun() -> Bool {
         lock.lock(); defer { lock.unlock() }
@@ -30,6 +31,16 @@ enum Brain {
     }
     private static func releaseRun() {
         lock.lock(); _running = false; lock.unlock()
+    }
+    private static func lastFailureAge() -> TimeInterval {
+        lock.lock(); defer { lock.unlock() }
+        return Date().timeIntervalSince(_lastFailure)
+    }
+    private static func recordFailure() {
+        lock.lock(); _lastFailure = Date(); lock.unlock()
+    }
+    private static func clearFailure() {
+        lock.lock(); _lastFailure = .distantPast; lock.unlock()
     }
     private static var _index: (date: Date, notes: [Note])?
     private static var index: (date: Date, notes: [Note])? {
@@ -93,29 +104,64 @@ enum Brain {
         return out.sorted { $0.path < $1.path }
     }
 
-    /// Notes to put in front of the model for this field: everything if it fits, else the best matches.
-    static func relevant(for c: FieldContext, budget: Int = 24000) -> String {
+    /// Core durable notes placed in the system prompt so Anthropic prompt caching and local KV-prefix caching stay hot.
+    private static let stableNotePaths: Set<String> = ["me.md", "writing-style.md"]
+
+    /// Splits notes into a byte-stable system prefix (`stable`) and per-field dynamic context (`dynamic`) for the user turn.
+    /// If the entire vault fits within `stableBudget`, every note stays in `stable` for 100% recall AND 100% cache hits.
+    static func promptNotes(for c: FieldContext, stableBudget: Int = 32000, dynamicBudget: Int = 16000) -> (stable: String, dynamic: String) {
         let notes = allNotes()
         let total = notes.reduce(0) { $0 + $1.content.count }
-        var chosen = notes
-        if total > budget {
+        if total <= stableBudget {
+            let stableText = notes.map { "<note path=\"\($0.path)\">\n\($0.content)\n</note>" }.joined(separator: "\n")
+            return (stableText, "")
+        }
+        var stableChosen: [Note] = []
+        var stableUsed = 0
+        var others: [Note] = []
+        for n in notes {
+            if n.own && stableNotePaths.contains(n.path) {
+                let piece = String(n.content.prefix(max(0, stableBudget - stableUsed)))
+                if !piece.isEmpty {
+                    stableUsed += piece.count
+                    stableChosen.append(Note(path: n.path, content: piece, own: n.own))
+                }
+            } else {
+                others.append(n)
+            }
+        }
+        stableChosen.sort { $0.path < $1.path }
+
+        let othersTotal = others.reduce(0) { $0 + $1.content.count }
+        var dynamicChosen = others
+        if othersTotal > dynamicBudget {
             let query = Set(words("\(c.appName) \(c.windowTitle) \(c.label) \(c.pageURL ?? "") \(c.textBefore) \(c.screenBefore.suffix(2000))"))
-            let scored = notes.map { n -> (Note, Int) in
-                if n.path == "me.md" { return (n, Int.max) }
+            let scored = others.map { n -> (Note, Int) in
                 let w = Set(words(n.path + " " + n.content))
                 return (n, query.intersection(w).count)
             }.sorted { $0.1 > $1.1 }
-            chosen = []
+            dynamicChosen = []
             var used = 0
             for (n, score) in scored where score > 0 {
                 let piece = String(n.content.prefix(6000))
-                if used + piece.count > budget { continue }
+                if used + piece.count > dynamicBudget { continue }
                 used += piece.count
-                chosen.append(Note(path: n.path, content: piece, own: n.own))
+                dynamicChosen.append(Note(path: n.path, content: piece, own: n.own))
             }
-            chosen.sort { $0.path < $1.path }
+            dynamicChosen.sort { $0.path < $1.path }
         }
-        return chosen.map { "<note path=\"\($0.path)\">\n\($0.content)\n</note>" }.joined(separator: "\n")
+
+        let stableText = stableChosen.map { "<note path=\"\($0.path)\">\n\($0.content)\n</note>" }.joined(separator: "\n")
+        let dynamicText = dynamicChosen.map { "<note path=\"\($0.path)\">\n\($0.content)\n</note>" }.joined(separator: "\n")
+        return (stableText, dynamicText)
+    }
+
+    /// Notes to put in front of the model for this field: everything if it fits, else the best matches.
+    static func relevant(for c: FieldContext, budget: Int = 24000) -> String {
+        let (stable, dynamic) = promptNotes(for: c, stableBudget: budget, dynamicBudget: max(4000, budget / 2))
+        if dynamic.isEmpty { return stable }
+        if stable.isEmpty { return dynamic }
+        return "\(stable)\n\(dynamic)"
     }
 
     private static func words(_ s: String) -> [String] {
@@ -168,9 +214,11 @@ enum Brain {
         if st.consolidated > lines.count { st.consolidated = 0 }
         let pending = Array(lines[st.consolidated...].suffix(300))
         let age = Date().timeIntervalSince(st.lastRun)
-        guard !pending.isEmpty, force || (pending.count >= 25 && age > 600) || age > 86400 else { return }
-        // Uses the same writer provider and model as suggestions.
-        guard case .success(let endpoint) = ProviderResolver.resolve(config) else { return }
+        guard !pending.isEmpty, force || ((pending.count >= 25 && age > 600) || age > 86400) else { return }
+        guard force || lastFailureAge() > 1200 else { return }
+        // Uses the configured writer provider, optionally overriding the model for OpenAI-compatible routers.
+        let brainModelOverride = config.writerProvider.lowercased() == "openai" ? config.openaiBrainModel : nil
+        guard case .success(let endpoint) = ProviderResolver.resolve(config, modelOverride: brainModelOverride) else { return }
         guard claimRun() else { return }
 
         let own = read(dir, own: true)
@@ -191,6 +239,7 @@ enum Brain {
                 )
                 guard let obj = try? JSONSerialization.jsonObject(with: Data(WriterCodec.stripCodeFence(text).utf8)) as? [String: Any],
                       let files = obj["files"] as? [[String: String]] else {
+                    recordFailure()
                     Log.write("brain: update failed: unreadable reply")
                     return
                 }
@@ -199,8 +248,10 @@ enum Brain {
                     index = nil
                     save(State(consolidated: count, lastRun: Date()))
                 }
+                clearFailure()
                 Log.write("brain: \(pending.count) observations -> \(files.count) notes changed (\(endpoint.sourceName))")
             } catch {
+                recordFailure()
                 Log.write("brain: update failed \(error)")
             }
         }

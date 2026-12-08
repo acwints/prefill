@@ -27,11 +27,15 @@ public struct Config: Codable, Equatable, Sendable {
     public var acceptMode: AcceptMode = .smart
     /// Display mode: inline ghost text inside the focused box (default) or floating card.
     public var presentationMode: PresentationMode = .ghost
-    /// Writer backend: "anthropic" (default), "openrouter", or "openai" (OpenAI / Ollama / LM Studio compatible).
+    /// Writer backend: "anthropic" (default), "openrouter", or "openai" (OpenAI / Ollama / llama-server compatible).
     public var writerProvider: String = "anthropic"
     public var openaiBaseURL: String? = "http://localhost:11434/v1"
     public var openaiApiKey: String? = nil
     public var openaiModel: String? = "llama3.2"
+    /// Optional separate model for Brain consolidation & Viewer Chat when using an OpenAI-compatible router (e.g. llama-server --models-dir).
+    public var openaiBrainModel: String? = nil
+    /// Whether to send `response_format: json_object` to OpenAI-compatible writers. Disable for thinking models (e.g. Inkling 2 Mini) whose reasoning is truncated by JSON mode.
+    public var openaiJSONMode: Bool = true
 
     public init() {}
 
@@ -59,6 +63,8 @@ public struct Config: Codable, Equatable, Sendable {
         openaiBaseURL = try c.decodeIfPresent(String.self, forKey: .openaiBaseURL) ?? d.openaiBaseURL
         openaiApiKey = try c.decodeIfPresent(String.self, forKey: .openaiApiKey)
         openaiModel = try c.decodeIfPresent(String.self, forKey: .openaiModel) ?? d.openaiModel
+        openaiBrainModel = try c.decodeIfPresent(String.self, forKey: .openaiBrainModel)
+        openaiJSONMode = try c.decodeIfPresent(Bool.self, forKey: .openaiJSONMode) ?? d.openaiJSONMode
     }
 
     public func resolvedJevEndpoint(environment: [String: String] = ProcessInfo.processInfo.environment) -> JevEndpoint? {

@@ -103,7 +103,21 @@ struct SettingsRootView: View {
     private var providersTab: some View {
         VStack(alignment: .leading, spacing: 12) {
             Section("Forms & URLs") {
-                Toggle("Use TypeSafe Jev", isOn: $config.useJev)
+                Toggle("Use TypeSafe Jev / local System One", isOn: $config.useJev)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Local Jev URL (optional, e.g. http://localhost:8081)").font(.caption).foregroundStyle(.secondary)
+                    TextField("http://localhost:8081", text: Binding(
+                        get: { config.jevBaseURL ?? "" },
+                        set: { config.jevBaseURL = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+                    )).labelsHidden().textFieldStyle(.roundedBorder)
+                }
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Jev model (optional)").font(.caption).foregroundStyle(.secondary)
+                    TextField("laya", text: Binding(
+                        get: { config.jevModel ?? "" },
+                        set: { config.jevModel = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+                    )).labelsHidden().textFieldStyle(.roundedBorder)
+                }
                 VStack(alignment: .leading, spacing: 5) {
                     Text("TypeSafe API key").font(.caption).foregroundStyle(.secondary)
                     SecureField("TypeSafe API key", text: Binding(
@@ -124,7 +138,7 @@ struct SettingsRootView: View {
 
             Section("Replies & writing") {
                 settingPicker("Provider", selection: $config.writerProvider,
-                              options: [("anthropic", "Anthropic"), ("openrouter", "OpenRouter"), ("openai", "OpenAI / Ollama")])
+                              options: [("anthropic", "Anthropic"), ("openrouter", "OpenRouter"), ("openai", "OpenAI / Local")])
 
                 if config.writerProvider == "anthropic" {
                     VStack(alignment: .leading, spacing: 5) {
@@ -161,8 +175,19 @@ struct SettingsRootView: View {
                         )).labelsHidden().textFieldStyle(.roundedBorder)
                     }
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("API key (optional for Ollama)").font(.caption).foregroundStyle(.secondary)
-                        SecureField("API key (optional for Ollama)", text: Binding(
+                        Text("Brain & Chat model (optional)").font(.caption).foregroundStyle(.secondary)
+                        TextField("Same as writer model", text: Binding(
+                            get: { config.openaiBrainModel ?? "" },
+                            set: { config.openaiBrainModel = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+                        )).labelsHidden().textFieldStyle(.roundedBorder)
+                    }
+                    Toggle("Enforce JSON mode", isOn: $config.openaiJSONMode)
+                    Text("Turn off for reasoning models (e.g. Inkling 2 Mini) whose thinking is truncated by response_format.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("API key (optional for local)").font(.caption).foregroundStyle(.secondary)
+                        SecureField("API key (optional for local)", text: Binding(
                             get: { config.openaiApiKey ?? "" },
                             set: { config.openaiApiKey = $0 }
                         )).labelsHidden().textFieldStyle(.roundedBorder)

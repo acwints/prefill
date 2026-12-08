@@ -97,7 +97,8 @@ final class Chat: ObservableObject {
         requestID = id
         task = Task { [weak self] in
             do {
-                let endpoint = try ProviderResolver.resolve(config).mapError { ChatError.message($0.description) }.get()
+                let brainModelOverride = config.writerProvider.lowercased() == "openai" ? config.openaiBrainModel : nil
+                let endpoint = try ProviderResolver.resolve(config, modelOverride: brainModelOverride).mapError { ChatError.message($0.description) }.get()
                 let body = ChatCodec.body(model: endpoint.model, anthropic: endpoint.isAnthropic, history: history, context: context, proactive: background)
                 let (data, status) = try await LLMClient().send(endpoint: endpoint, body: body, timeout: 60)
                 let answer = try ChatCodec.parse(data, anthropic: endpoint.isAnthropic, status: status)

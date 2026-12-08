@@ -158,11 +158,15 @@ public enum WriterCodec {
         model: String,
         effort: String,
         notes: String,
+        dynamicNotes: String = "",
         userText: String,
         imageJPEG: Data? = nil,
         maxTokens: Int = 1200
     ) -> [String: Any] {
-        let fullSystem = systemPrompt + "\n\n<notes>\n\(notes)\n</notes>"
+        let fullSystem = notes.isEmpty ? systemPrompt : systemPrompt + "\n\n<notes>\n\(notes)\n</notes>"
+        let combinedUserText = dynamicNotes.isEmpty
+            ? userText
+            : "<relevant_notes>\n\(dynamicNotes)\n</relevant_notes>\n\n\(userText)"
         let userContent: Any
         if let imageJPEG {
             userContent = [
@@ -176,11 +180,11 @@ public enum WriterCodec {
                 ],
                 [
                     "type": "text",
-                    "text": userText,
+                    "text": combinedUserText,
                 ],
             ]
         } else {
-            userContent = userText
+            userContent = combinedUserText
         }
         return [
             "model": model,
@@ -198,32 +202,45 @@ public enum WriterCodec {
         ]
     }
 
-    /// Builds an OpenAI / OpenRouter / Ollama chat-completions body with optional base64 data-URI Vision block.
+    /// Builds an OpenAI / OpenRouter / Ollama / llama-server chat-completions body with a byte-stable system prefix
+    /// (for local KV cache hits), optional per-field `dynamicNotes` in the user turn, and optional base64 Vision block.
     public static func buildOpenAIBody(
         model: String,
         notes: String,
+        dynamicNotes: String = "",
         userText: String,
-        imageJPEG: Data? = nil
+        imageJPEG: Data? = nil,
+        maxTokens: Int? = nil,
+        jsonMode: Bool = true
     ) -> [String: Any] {
-        let fullSystem = systemPrompt + "\n\n<notes>\n\(notes)\n</notes>\nReturn JSON strictly matching {\"suggestions\": [\"...\"]}."
+        let resolvedMaxTokens = maxTokens ?? (jsonMode ? 320 : 1200)
+        let notesSection = notes.isEmpty ? "" : "\n\n<notes>\n\(notes)\n</notes>"
+        let fullSystem = systemPrompt + notesSection + "\nReturn JSON strictly matching {\"suggestions\": [\"...\"]}."
+        let combinedUserText = dynamicNotes.isEmpty
+            ? userText
+            : "<relevant_notes>\n\(dynamicNotes)\n</relevant_notes>\n\n\(userText)"
         let userContent: Any
         if let imageJPEG {
             userContent = [
                 ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64,\(imageJPEG.base64EncodedString())"]],
-                ["type": "text", "text": userText],
+                ["type": "text", "text": combinedUserText],
             ]
         } else {
-            userContent = userText
+            userContent = combinedUserText
         }
-        return [
+        var body: [String: Any] = [
             "model": model,
+            "max_tokens": resolvedMaxTokens,
             "messages": [
                 ["role": "system", "content": fullSystem],
                 ["role": "user", "content": userContent],
             ],
-            "response_format": ["type": "json_object"],
             "temperature": 0.3,
         ]
+        if jsonMode {
+            body["response_format"] = ["type": "json_object"]
+        }
+        return body
     }
 
     public static func parseAnthropicResponse(data: Data?, statusCode: Int?) -> Result<[String], WriterParseError> {
@@ -260,9 +277,23 @@ public enum WriterCodec {
         return extractSuggestionList(fromJSONText: content)
     }
 
-    /// Removes a Markdown code fence some models wrap JSON in.
+    /// Strips `<think>...</think>` reasoning blocks emitted by local reasoning models.
+    public static func stripThinkingBlocks(_ text: String) -> String {
+        var result = text
+        if let regex = try? NSRegularExpression(pattern: "<think>[\\s\\S]*?</think>", options: [.caseInsensitive]) {
+            let range = NSRange(result.startIndex..<result.endIndex, in: result)
+            result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: "")
+        }
+        // If a model hit max_tokens inside an unclosed <think> block, drop everything from <think> onward.
+        if let openRange = result.range(of: "<think>", options: [.caseInsensitive]) {
+            result = String(result[..<openRange.lowerBound])
+        }
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Removes reasoning blocks and Markdown code fences some models wrap JSON in.
     public static func stripCodeFence(_ text: String) -> String {
-        var cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var cleaned = stripThinkingBlocks(text)
         if cleaned.hasPrefix("```") {
             cleaned = cleaned
                 .replacingOccurrences(of: "```json", with: "")
@@ -274,14 +305,29 @@ public enum WriterCodec {
 
     public static func extractSuggestionList(fromJSONText text: String) -> Result<[String], WriterParseError> {
         let cleaned = stripCodeFence(text)
-        guard let obj = try? JSONSerialization.jsonObject(with: Data(cleaned.utf8)) as? [String: Any],
-              let list = obj["suggestions"] as? [String] else {
-            return .failure(.invalidSuggestionsJSON)
+        let candidateStrings: [String]
+        if let extracted = extractOuterJSONObject(from: cleaned), extracted != cleaned {
+            candidateStrings = [cleaned, extracted]
+        } else {
+            candidateStrings = [cleaned]
         }
-        var seen = Set<String>()
-        let filtered = list.filter {
-            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && seen.insert($0).inserted
+        for candidate in candidateStrings {
+            if let obj = try? JSONSerialization.jsonObject(with: Data(candidate.utf8)) as? [String: Any],
+               let list = obj["suggestions"] as? [String] {
+                var seen = Set<String>()
+                let filtered = list.filter {
+                    !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && seen.insert($0).inserted
+                }
+                return .success(filtered)
+            }
         }
-        return .success(filtered)
+        return .failure(.invalidSuggestionsJSON)
+    }
+
+    private static func extractOuterJSONObject(from text: String) -> String? {
+        guard let start = text.firstIndex(of: "{"),
+              let end = text.lastIndex(of: "}"),
+              start < end else { return nil }
+        return String(text[start...end])
     }
 }

@@ -59,6 +59,9 @@ final class ProviderResolverTests: XCTestCase {
         XCTAssertEqual(e?.model, ProviderResolver.defaultOpenAIModel)
         XCTAssertNil(e?.apiKey)
 
+        let override = try? ProviderResolver.resolve(c, modelOverride: "inkling-2-mini", environment: [:]).get()
+        XCTAssertEqual(override?.model, "inkling-2-mini")
+
         c.openaiBaseURL = ""
         XCTAssertEqual(try? ProviderResolver.resolve(c, environment: [:]).get().url.absoluteString, "http://localhost:11434/v1/chat/completions")
         c.openaiBaseURL = "ftp://example.com"
@@ -145,6 +148,10 @@ final class LLMClientTests: XCTestCase {
         let endpoint = JevEndpoint(url: URL(string: "https://api.typesafe.ai/v1/systemone")!, apiKey: "ts", model: "jev", providerName: "typesafe")
         _ = try await JevClient(transport: stub).evaluate(input: JevInput(appName: "Slack", bundleID: "com.tinyspeck.slackmacgap"), endpoint: endpoint, maxSuggestions: 3)
         XCTAssertEqual(stub.requests.first?.value(forHTTPHeaderField: "Authorization"), "Bearer ts")
+
+        let localEndpoint = JevEndpoint(url: URL(string: "http://localhost:8081/v1/systemone")!, apiKey: nil, model: "laya", providerName: "local")
+        _ = try await JevClient(transport: stub).evaluate(input: JevInput(appName: "Slack", bundleID: "com.tinyspeck.slackmacgap"), endpoint: localEndpoint, maxSuggestions: 3)
+        XCTAssertNil(stub.requests.last?.value(forHTTPHeaderField: "Authorization"))
     }
 
     func testJevClientHTTPError() async {
@@ -189,6 +196,8 @@ final class SuggestionRoutingTests: XCTestCase {
         let reply = JevRouteOutcome.delegateToWriter(route: "chat_reply")
         XCTAssertEqual(SuggestionRouting.afterJev(reply, needsReply: 0.44, mode: .prewarm), .skip)
         XCTAssertEqual(SuggestionRouting.afterJev(reply, needsReply: 0.45, mode: .prewarm), .writer(route: "chat_reply"))
+        XCTAssertEqual(SuggestionRouting.afterJev(reply, needsReply: 0.54, mode: .prewarm, localJev: true), .skip)
+        XCTAssertEqual(SuggestionRouting.afterJev(reply, needsReply: 0.56, mode: .prewarm, localJev: true), .writer(route: "chat_reply"))
         XCTAssertEqual(SuggestionRouting.afterJev(reply, needsReply: nil, mode: .prewarm), .writer(route: "chat_reply"))
         XCTAssertEqual(SuggestionRouting.afterJev(reply, needsReply: 0.1, mode: .interactive), .writer(route: "chat_reply"))
     }

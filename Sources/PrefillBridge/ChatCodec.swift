@@ -48,12 +48,13 @@ public enum ChatCodec {
             throw ChatError.message(status == 401 || status == 403 ? "Check your API key in Settings → Providers & keys." : "Provider returned HTTP \(status). Try again or check your provider settings.")
         }
         let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        let text: String?
+        let rawText: String?
         if anthropic {
-            text = (json?["content"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n")
+            rawText = (json?["content"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n")
         } else {
-            text = ((json?["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any])?["content"] as? String
+            rawText = ((json?["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any])?["content"] as? String
         }
+        let text = rawText.map { anthropic ? $0 : WriterCodec.stripThinkingBlocks($0) }
         guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw ChatError.message("The provider returned no text. Try again.")
         }

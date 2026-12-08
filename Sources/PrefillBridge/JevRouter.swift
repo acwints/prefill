@@ -2,11 +2,11 @@ import Foundation
 
 public struct JevEndpoint: Equatable, Sendable {
     public var url: URL
-    public var apiKey: String
+    public var apiKey: String?
     public var model: String
     public var providerName: String
 
-    public init(url: URL, apiKey: String, model: String, providerName: String) {
+    public init(url: URL, apiKey: String?, model: String, providerName: String) {
         self.url = url
         self.apiKey = apiKey
         self.model = model
@@ -20,12 +20,20 @@ public struct JevEndpoint: Equatable, Sendable {
         baseURLOverride: String? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> JevEndpoint? {
+        let customBase = nonEmpty(baseURLOverride) ?? nonEmpty(environment["JEV_BASE_URL"]) ?? nonEmpty(environment["TYPESAFE_BASE_URL"])
+        if let customBase, let localURL = systemOneURL(base: customBase), isLoopback(localURL) {
+            return JevEndpoint(
+                url: localURL,
+                apiKey: nonEmpty(typesafeApiKey) ?? nonEmpty(environment["TYPESAFE_API_KEY"]),
+                model: nonEmpty(modelOverride) ?? nonEmpty(environment["JEV_MODEL"]) ?? "laya",
+                providerName: "local"
+            )
+        }
+
         let tsKey = nonEmpty(typesafeApiKey) ?? nonEmpty(environment["TYPESAFE_API_KEY"])
         if let tsKey {
-            let base = (nonEmpty(baseURLOverride) ?? nonEmpty(environment["TYPESAFE_BASE_URL"]) ?? "https://api.typesafe.ai")
-                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            let urlString = base.hasSuffix("/v1/systemone") ? base : "\(base)/v1/systemone"
-            if let url = URL(string: urlString) {
+            let base = customBase ?? "https://api.typesafe.ai"
+            if let url = systemOneURL(base: base) {
                 return JevEndpoint(
                     url: url,
                     apiKey: tsKey,
@@ -46,6 +54,22 @@ public struct JevEndpoint: Equatable, Sendable {
         }
 
         return nil
+    }
+
+    private static func systemOneURL(base: String) -> URL? {
+        let trimmed = base.trimmingCharacters(in: CharacterSet(charactersIn: "/").union(.whitespacesAndNewlines))
+        let urlString = (trimmed.hasSuffix("/v1/systemone") || trimmed.hasSuffix("/decisions"))
+            ? trimmed
+            : "\(trimmed)/v1/systemone"
+        guard let url = URL(string: urlString),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              url.host != nil else { return nil }
+        return url
+    }
+
+    private static func isLoopback(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return false }
+        return host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]"
     }
 
     private static func nonEmpty(_ s: String?) -> String? {
@@ -160,7 +184,10 @@ public enum JevRouter {
     public static let maxURLOptions = 45
     public static let maxRecentOptions = 15
 
-    public static func buildRequest(input: JevInput, model: String) -> BuiltJevRequest {
+    public static func buildRequest(input: JevInput, model: String, compact: Bool = false) -> BuiltJevRequest {
+        if compact {
+            return buildCompactRequest(input: input, model: model)
+        }
         var fieldObj: [String: Any] = [
             "role": input.role,
             "in_browser_chrome": input.inBrowserChrome,
@@ -304,11 +331,135 @@ public enum JevRouter {
         )
     }
 
+    /// Compact plain-text state + concise criteria tuned for small local System One encoders (e.g. Laya 421M, 512-token window).
+    private static func buildCompactRequest(input: JevInput, model: String) -> BuiltJevRequest {
+        var stateLines: [String] = []
+        stateLines.append("App: \(input.appName)")
+        if !input.windowTitle.isEmpty { stateLines.append("Window: \(String(input.windowTitle.prefix(120)))") }
+        if let url = input.pageURL, !url.isEmpty { stateLines.append("URL: \(String(url.prefix(120)))") }
+        if input.inBrowserChrome {
+            stateLines.append("Field: Browser address bar")
+        } else {
+            let desc = input.descriptors.sorted { $0.key < $1.key }
+                .map { "\($0.key)=\($0.value)" }
+                .joined(separator: ", ")
+            stateLines.append("Field: \(input.role)\(desc.isEmpty ? "" : " (\(String(desc.prefix(160))))")")
+        }
+        if !input.textBefore.isEmpty {
+            stateLines.append("Typed: \(String(input.textBefore.suffix(180)))")
+        }
+        if !input.screenBefore.isEmpty {
+            stateLines.append("Screen: \(String(input.screenBefore.suffix(450)))")
+        }
+        if !input.recentStream.isEmpty {
+            stateLines.append("Recent: \(String(input.recentStream.suffix(200)))")
+        }
+        let stateText = stateLines.joined(separator: ". ")
+
+        var questions: [String: Any] = [
+            "route": [
+                "type": "choice",
+                "instructions": "Classify what kind of input this text field expects.",
+                "criteria": [
+                    "personal_fact": "First name, last name, email address, phone number, address, company, or profile info",
+                    "url": "Browser address bar or website URL field",
+                    "chat_reply": "Chat, Slack, iMessage, or email reply box",
+                    "prose": "Search box, note, document, comment, or general text",
+                    "code_or_command": "Programming language syntax, IDE editor, or shell terminal command",
+                    "secret": "Password, PIN, 2FA/OTP verification code, credit card number, security code (CVV/CVC), SSN, or API key",
+                ],
+            ]
+        ]
+
+        if !input.inBrowserChrome {
+            questions["needs_reply"] = [
+                "type": "noul",
+                "instructions": "Is there an unanswered message or question from another person waiting for a reply?",
+                "criteria": [
+                    "true": "Another person sent a message or question that has not been answered yet",
+                    "false": "No incoming message, or the user already replied last",
+                ],
+            ]
+        }
+
+        var profileOptionMap: [String: String] = [:]
+        if !input.inBrowserChrome {
+            var criteria: [String: Any] = [noneOption: "None fits"]
+            var idx = 0
+            for candidate in input.profileCandidates {
+                guard idx < 16 else { break }
+                guard let suffix = CandidateMatcher.insertableSuffix(candidate: candidate.value, textBefore: input.textBefore, isURL: false) else { continue }
+                let key = "p_\(idx)"
+                profileOptionMap[key] = suffix
+                criteria[key] = "\(candidate.label): \(candidate.value)"
+                idx += 1
+            }
+            if !profileOptionMap.isEmpty {
+                questions["pick_profile"] = [
+                    "type": "choice",
+                    "instructions": "Pick the matching user profile detail for this field, or \(noneOption).",
+                    "criteria": criteria,
+                ]
+            }
+        }
+
+        var urlOptionMap: [String: String] = [:]
+        if input.inBrowserChrome || looksLikeURLField(input) {
+            var criteria: [String: Any] = [noneOption: "None fits"]
+            var idx = 0
+            for candidate in input.urlCandidates {
+                guard idx < 16 else { break }
+                guard let suffix = CandidateMatcher.insertableSuffix(candidate: candidate.value, textBefore: input.textBefore, isURL: true) else { continue }
+                let key = "u_\(idx)"
+                urlOptionMap[key] = suffix
+                criteria[key] = candidate.display
+                idx += 1
+            }
+            if !urlOptionMap.isEmpty {
+                questions["pick_url"] = [
+                    "type": "choice",
+                    "instructions": "Pick the website URL the user wants, or \(noneOption).",
+                    "criteria": criteria,
+                ]
+            }
+        }
+
+        var recentOptionMap: [String: String] = [:]
+        if !input.inBrowserChrome {
+            var criteria: [String: Any] = [noneOption: "None fits"]
+            var idx = 0
+            for candidate in input.recentCandidates {
+                guard idx < 8 else { break }
+                guard candidate.value.count <= 80,
+                      let suffix = CandidateMatcher.insertableSuffix(candidate: candidate.value, textBefore: input.textBefore, isURL: false) else { continue }
+                let key = "r_\(idx)"
+                recentOptionMap[key] = suffix
+                criteria[key] = "\(candidate.field): \(candidate.value)"
+                idx += 1
+            }
+            if !recentOptionMap.isEmpty {
+                questions["pick_recent"] = [
+                    "type": "choice",
+                    "instructions": "Pick a matching previously accepted value, or \(noneOption).",
+                    "criteria": criteria,
+                ]
+            }
+        }
+
+        return BuiltJevRequest(
+            body: ["model": model, "state": stateText, "questions": questions],
+            profileOptionMap: profileOptionMap,
+            urlOptionMap: urlOptionMap,
+            recentOptionMap: recentOptionMap
+        )
+    }
+
     public static func decide(
         response: JevResponse,
         built: BuiltJevRequest,
         input: JevInput,
-        maxSuggestions: Int = 3
+        maxSuggestions: Int = 3,
+        localCalibration: Bool = false
     ) -> JevRouteOutcome {
         let limit = max(1, maxSuggestions)
         let routeAnswer = response.answers["route"]
@@ -374,12 +525,13 @@ public enum JevRouter {
             }
         }
 
-        // 6. Reply gate: don't pay for a Claude draft in a chat box if nobody is waiting on a reply
-        // and the user hasn't started typing.
+        // 6. Reply gate: don't pay for a writer draft in a chat box if nobody is waiting on a reply
+        // and the user hasn't started typing. Local Laya's noul curve sits tighter around 0.45–0.70.
+        let replySuppressThreshold = localCalibration ? 0.50 : 0.25
         if route == "chat_reply",
            input.textBefore.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            let needsReply = response.answers["needs_reply"]?.noul,
-           needsReply < 0.25 {
+           needsReply < replySuppressThreshold {
             return .suppress(reason: "no_pending_reply(\(String(format: "%.2f", needsReply)))")
         }
 
@@ -470,7 +622,7 @@ public struct JevClient: Sendable {
         maxSuggestions: Int,
         timeout: TimeInterval = 2.5
     ) async throws -> JevCallResult {
-        let built = JevRouter.buildRequest(input: input, model: endpoint.model)
+        let built = JevRouter.buildRequest(input: input, model: endpoint.model, compact: endpoint.providerName == "local")
         guard let bodyData = try? JSONSerialization.data(withJSONObject: built.body) else {
             throw JevClientError.invalidRequest
         }
@@ -478,7 +630,9 @@ public struct JevClient: Sendable {
         var req = URLRequest(url: endpoint.url)
         req.httpMethod = "POST"
         req.timeoutInterval = timeout
-        req.setValue("Bearer \(endpoint.apiKey)", forHTTPHeaderField: "Authorization")
+        if let apiKey = endpoint.apiKey, !apiKey.isEmpty {
+            req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        }
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = bodyData
 
@@ -502,7 +656,13 @@ public struct JevClient: Sendable {
         guard let decoded = try? JSONDecoder().decode(JevResponse.self, from: data) else {
             throw JevClientError.unreadableResponse
         }
-        let outcome = JevRouter.decide(response: decoded, built: built, input: input, maxSuggestions: maxSuggestions)
+        let outcome = JevRouter.decide(
+            response: decoded,
+            built: built,
+            input: input,
+            maxSuggestions: maxSuggestions,
+            localCalibration: endpoint.providerName == "local"
+        )
         return JevCallResult(response: decoded, outcome: outcome, rawResponseData: data, elapsedMs: elapsedMs)
     }
 }

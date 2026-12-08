@@ -48,7 +48,12 @@ struct Suggester: Sendable {
             do {
                 let call = try await jev.evaluate(input: buildJevInput(ctx), endpoint: endpoint, maxSuggestions: config.count)
                 jevMs = call.elapsedMs
-                step = SuggestionRouting.afterJev(call.outcome, needsReply: call.response.answers["needs_reply"]?.noul, mode: mode)
+                step = SuggestionRouting.afterJev(
+                    call.outcome,
+                    needsReply: call.response.answers["needs_reply"]?.noul,
+                    mode: mode,
+                    localJev: endpoint.providerName == "local"
+                )
                 if mode == .interactive {
                     Self.writeLastJevDebug(call: call, ctx: ctx, endpoint: endpoint)
                     Log.write("jev \(call.elapsedMs)ms \(endpoint.providerName) \(ctx.bundleID) [\(ctx.label)] -> \(Self.describe(step))")
@@ -97,10 +102,11 @@ struct Suggester: Sendable {
     // MARK: - Writer (Anthropic, OpenRouter, OpenAI / Ollama compatible)
 
     private func write(_ ctx: FieldContext, mode: SuggestMode, config: Config, route: String?) async -> Result<SuggestOutcome, SuggestError>? {
-        let notes = Brain.relevant(for: ctx)
+        let (stableNotes, dynamicNotes) = Brain.promptNotes(for: ctx)
         let userText = Self.prompt(ctx, count: config.count)
         if mode == .interactive {
-            try? "\(notes)\n\n\(userText)".write(to: Paths.lastPrompt, atomically: true, encoding: .utf8)
+            let debugNotes = dynamicNotes.isEmpty ? stableNotes : "\(stableNotes)\n\(dynamicNotes)"
+            try? "\(debugNotes)\n\n\(userText)".write(to: Paths.lastPrompt, atomically: true, encoding: .utf8)
         }
         let endpoint: ProviderEndpoint
         switch ProviderResolver.resolve(config) {
@@ -109,8 +115,8 @@ struct Suggester: Sendable {
         }
 
         let body = endpoint.isAnthropic
-            ? WriterCodec.buildAnthropicBody(model: endpoint.model, effort: config.effort, notes: notes, userText: userText, imageJPEG: ctx.attachedImageJPEG)
-            : WriterCodec.buildOpenAIBody(model: endpoint.model, notes: notes, userText: userText, imageJPEG: ctx.attachedImageJPEG)
+            ? WriterCodec.buildAnthropicBody(model: endpoint.model, effort: config.effort, notes: stableNotes, dynamicNotes: dynamicNotes, userText: userText, imageJPEG: ctx.attachedImageJPEG)
+            : WriterCodec.buildOpenAIBody(model: endpoint.model, notes: stableNotes, dynamicNotes: dynamicNotes, userText: userText, imageJPEG: ctx.attachedImageJPEG, jsonMode: config.openaiJSONMode)
         let source = mode == .prewarm ? "prewarm" : (ctx.attachedImageJPEG != nil ? "vision" : endpoint.sourceName)
         let started = Date()
 

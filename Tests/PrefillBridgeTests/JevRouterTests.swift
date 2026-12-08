@@ -123,6 +123,14 @@ final class JevRouterTests: XCTestCase {
         ])
         XCTAssertEqual(JevRouter.decide(response: noReplyNeeded, built: built, input: input), .suppress(reason: "no_pending_reply(0.10)"))
 
+        // Local Laya calibration suppresses borderline 0.46 scores while passing 0.68 through.
+        let localBorderline = JevResponse(answers: [
+            "route": JevAnswer(choice: "chat_reply", confidence: 0.47),
+            "needs_reply": JevAnswer(noul: 0.46),
+        ])
+        XCTAssertEqual(JevRouter.decide(response: localBorderline, built: built, input: input, localCalibration: false), .delegateToWriter(route: "chat_reply"))
+        XCTAssertEqual(JevRouter.decide(response: localBorderline, built: built, input: input, localCalibration: true), .suppress(reason: "no_pending_reply(0.46)"))
+
         // If user already started typing, still delegate to writer even if needs_reply is low.
         var typingInput = input
         typingInput.textBefore = "Hey Alex, "
@@ -169,5 +177,34 @@ final class JevRouterTests: XCTestCase {
         XCTAssertEqual(openRouter?.providerName, "openrouter")
         XCTAssertEqual(openRouter?.url.absoluteString, "https://openrouter.ai/api/alpha/decisions")
         XCTAssertEqual(openRouter?.model, "typesafe/jev-1.13")
+
+        let local = JevEndpoint.resolve(
+            typesafeApiKey: nil,
+            openrouterApiKey: nil,
+            modelOverride: nil,
+            baseURLOverride: "http://127.0.0.1:8081/",
+            environment: [:]
+        )
+        XCTAssertEqual(local?.providerName, "local")
+        XCTAssertEqual(local?.url.absoluteString, "http://127.0.0.1:8081/v1/systemone")
+        XCTAssertEqual(local?.model, "laya")
+        XCTAssertNil(local?.apiKey)
+
+        let compactBuilt = JevRouter.buildRequest(
+            input: JevInput(
+                appName: "Chrome",
+                bundleID: "com.google.Chrome",
+                windowTitle: "Sign up",
+                role: "AXTextField",
+                descriptors: ["label": "Work email"],
+                profileCandidates: [ProfileCandidate(label: "Email", value: "grace@example.com")]
+            ),
+            model: "laya",
+            compact: true
+        )
+        let compactState = compactBuilt.body["state"] as? String
+        XCTAssertNotNil(compactState)
+        XCTAssertTrue(compactState?.contains("App: Chrome") == true)
+        XCTAssertTrue(compactState?.contains("label=Work email") == true)
     }
 }

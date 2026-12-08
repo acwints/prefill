@@ -23,6 +23,8 @@ public enum SuggestionRouting {
 
     /// Below this `needs_reply` score a background chat-reply draft is not worth writing.
     public static let prewarmNeedsReplyThreshold = 0.45
+    /// Local System One encoders (e.g. Laya) calibrate tighter around 0.45–0.70 on `needs_reply`.
+    public static let localPrewarmNeedsReplyThreshold = 0.55
     /// Prewarm without Jev only runs with enough context to say something useful.
     public static let prewarmMinScreenChars = 25
 
@@ -44,14 +46,20 @@ public enum SuggestionRouting {
         }
     }
 
-    public static func afterJev(_ outcome: JevRouteOutcome, needsReply: Double?, mode: SuggestMode) -> Step {
+    public static func afterJev(
+        _ outcome: JevRouteOutcome,
+        needsReply: Double?,
+        mode: SuggestMode,
+        localJev: Bool = false
+    ) -> Step {
         switch outcome {
         case .instant(let suggestions, let route, _):
             return .instant(suggestions: suggestions, route: route)
         case .suppress(let reason):
             return .suppress(reason: reason)
         case .delegateToWriter(let route):
-            if mode == .prewarm, route == "chat_reply", (needsReply ?? 0.6) < prewarmNeedsReplyThreshold {
+            let threshold = localJev ? localPrewarmNeedsReplyThreshold : prewarmNeedsReplyThreshold
+            if mode == .prewarm, route == "chat_reply", (needsReply ?? 0.6) < threshold {
                 return .skip
             }
             return .writer(route: route)

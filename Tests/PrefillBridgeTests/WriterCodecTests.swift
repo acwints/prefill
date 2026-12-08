@@ -102,6 +102,38 @@ final class WriterCodecTests: XCTestCase {
         XCTAssertEqual(WriterCodec.parseOpenAIResponse(data: openAIData, statusCode: 200), .success(["Sounds good!"]))
     }
 
+    func testLocalOpenAIHardeningDynamicNotesMaxTokensJSONModeAndThinkStripping() throws {
+        let body = WriterCodec.buildOpenAIBody(
+            model: "inkling-2-mini",
+            notes: "Stable profile",
+            dynamicNotes: "Project X context",
+            userText: "Reply to Alex",
+            jsonMode: false
+        )
+        XCTAssertEqual(body["max_tokens"] as? Int, 1200)
+        XCTAssertNil(body["response_format"])
+        let messages = try XCTUnwrap(body["messages"] as? [[String: Any]])
+        XCTAssertTrue((messages[0]["content"] as? String)?.contains("Stable profile") == true)
+        XCTAssertFalse((messages[0]["content"] as? String)?.contains("Project X context") == true)
+        let userContent = try XCTUnwrap(messages[1]["content"] as? String)
+        XCTAssertTrue(userContent.contains("<relevant_notes>\nProject X context\n</relevant_notes>"))
+        XCTAssertTrue(userContent.contains("Reply to Alex"))
+
+        // Reasoning <think> block + preamble around JSON
+        let thinkPayload: [String: Any] = [
+            "choices": [[
+                "message": [
+                    "content": "<think>\nUser wants a short casual reply.\n</think>\nSure, here it is:\n```json\n{\"suggestions\": [\"sounds good, see you at 3\", \"works for me!\"]}\n```"
+                ]
+            ]]
+        ]
+        let thinkData = try JSONSerialization.data(withJSONObject: thinkPayload)
+        XCTAssertEqual(
+            WriterCodec.parseOpenAIResponse(data: thinkData, statusCode: 200),
+            .success(["sounds good, see you at 3", "works for me!"])
+        )
+    }
+
     func testPrewarmFieldSelectionEnforcesMailInboxPrivacyAndTerminalGuards() {
         // Apple Mail All Inboxes is suppressed
         XCTAssertNil(PrewarmCache.selectFieldToPrewarm(
