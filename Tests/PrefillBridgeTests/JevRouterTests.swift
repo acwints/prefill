@@ -203,8 +203,8 @@ final class JevRouterTests: XCTestCase {
                 bundleID: "com.google.Chrome",
                 windowTitle: "Sign up",
                 role: "AXTextField",
-                descriptors: ["label": "Work email"],
-                profileCandidates: [ProfileCandidate(label: "Email", value: "grace@example.com")]
+                descriptors: ["label": "Work email", "classes": "form-input"],
+                profileCandidates: [ProfileCandidate(label: "Email (work, current)", value: "grace@work.com")]
             ),
             model: "laya",
             compact: true
@@ -212,6 +212,53 @@ final class JevRouterTests: XCTestCase {
         let compactState = compactBuilt.body["state"] as? String
         XCTAssertNotNil(compactState)
         XCTAssertTrue(compactState?.contains("App: Chrome") == true)
-        XCTAssertTrue(compactState?.contains("label=Work email") == true)
+        XCTAssertTrue(compactState?.contains("Field label: Work email") == true)
+        XCTAssertFalse(compactState?.contains("form-input") == true)
+        XCTAssertFalse(compactState?.contains("AXTextField") == true)
+
+        // Slot-based local Jev decision: prioritizes work/current email, returns instant URLs, suppresses secrets, delegates "other".
+        let emailInput = JevInput(
+            appName: "Chrome",
+            bundleID: "com.google.Chrome",
+            descriptors: ["label": "Work email"],
+            profileCandidates: [
+                ProfileCandidate(label: "Full name", value: "Grace Hopper"),
+                ProfileCandidate(label: "Email (home)", value: "grace@home.com"),
+                ProfileCandidate(label: "Email (work, current)", value: "grace@work.com"),
+            ]
+        )
+        let emailResp = JevResponse(answers: ["slot": JevAnswer(type: "choice", choice: "email", confidence: 0.99, probabilities: ["email": 0.99])])
+        XCTAssertEqual(
+            JevRouter.decide(response: emailResp, built: compactBuilt, input: emailInput, maxSuggestions: 3, localCalibration: true),
+            .instant(suggestions: ["grace@work.com", "grace@home.com"], route: "email", topConfidence: 0.99)
+        )
+
+        let urlInput = JevInput(
+            appName: "Chrome",
+            bundleID: "com.google.Chrome",
+            inBrowserChrome: true,
+            urlCandidates: [
+                URLCandidate(value: "github.com", score: 500),
+                URLCandidate(value: "x.com", score: 400),
+                URLCandidate(value: "linear.app", score: 300),
+            ]
+        )
+        let urlResp = JevResponse(answers: ["slot": JevAnswer(type: "choice", choice: "url", confidence: 0.96, probabilities: ["url": 0.96])])
+        XCTAssertEqual(
+            JevRouter.decide(response: urlResp, built: compactBuilt, input: urlInput, maxSuggestions: 3, localCalibration: true),
+            .instant(suggestions: ["github.com", "x.com", "linear.app"], route: "url", topConfidence: 0.96)
+        )
+
+        let secretResp = JevResponse(answers: ["slot": JevAnswer(type: "choice", choice: "secret", confidence: 0.92, probabilities: ["secret": 0.92])])
+        XCTAssertEqual(
+            JevRouter.decide(response: secretResp, built: compactBuilt, input: emailInput, maxSuggestions: 3, localCalibration: true),
+            .suppress(reason: "secret(0.92)")
+        )
+
+        let otherResp = JevResponse(answers: ["slot": JevAnswer(type: "choice", choice: "other", confidence: 0.80, probabilities: ["other": 0.80])])
+        XCTAssertEqual(
+            JevRouter.decide(response: otherResp, built: compactBuilt, input: emailInput, maxSuggestions: 3, localCalibration: true),
+            .delegateToWriter(route: "prose")
+        )
     }
 }
