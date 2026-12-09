@@ -59,7 +59,7 @@ case "$cmd" in
       if [[ -f "$RUN_DIR/jev.pid" ]] && kill -0 "$(cat "$RUN_DIR/jev.pid")" 2>/dev/null; then
         echo "Local Jev already running (pid $(cat "$RUN_DIR/jev.pid")) on :$JEV_PORT"
       else
-        nohup llama-server -m "$MODELS_DIR/Laya-Q8_0.gguf" --host 127.0.0.1 --port "$JEV_PORT" \
+        nohup llama-server -m "$MODELS_DIR/Laya-Q8_0.gguf" --host 127.0.0.1 --port "$JEV_PORT" -b 2048 -ub 2048 \
           > "$RUN_DIR/jev.log" 2>&1 &
         echo $! > "$RUN_DIR/jev.pid"
         echo "Started Local Jev (Laya) pid=$! on http://127.0.0.1:$JEV_PORT"
