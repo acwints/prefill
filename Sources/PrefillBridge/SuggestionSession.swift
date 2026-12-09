@@ -32,6 +32,8 @@ public enum SessionEvent: Equatable, Sendable {
     case outsideClick(overlayVisible: Bool)
     /// Focus moved to a different field.
     case focusedNewField
+    /// User clicked back into the currently-focused empty field after dismissing suggestions.
+    case refocusedEmptyField
     /// The same field changed underneath visible suggestions.
     case fieldChanged
     /// Focus left any eligible field, the app changed, or Prefill was disabled or paused.
@@ -143,6 +145,12 @@ public struct SuggestionSession: Equatable, Sendable {
             var effects = cancel()
             effects.append(commit())
             newLineArmed = false
+            effects.append(.schedule(after: Self.focusDelay))
+            return effects
+
+        case .refocusedEmptyField:
+            guard mayFetch else { return [] }
+            var effects = cancel()
             effects.append(.schedule(after: Self.focusDelay))
             return effects
 

@@ -9,6 +9,7 @@ import TextInsertion
 final class KeyTap {
     var keyHandler: ((CGEvent) -> Bool)?
     var navigationHandler: (() -> Void)?
+    var scrollHandler: (() -> Void)?
     var mouseDownHandler: ((NSPoint) -> Void)?
     var mouseMovedHandler: ((NSPoint) -> Void)?
     private(set) var tap: CFMachPort?
@@ -33,7 +34,7 @@ final class KeyTap {
             if type == .flagsChanged, !event.flags.intersection([.maskCommand, .maskControl]).isEmpty {
                 me.navigationHandler?()
             }
-            if type == .scrollWheel { me.navigationHandler?() }
+            if type == .scrollWheel { me.scrollHandler?() }
             if type == .leftMouseDown || type == .rightMouseDown {
                 let top = NSScreen.screens.first?.frame.maxY ?? 0
                 me.mouseDownHandler?(NSPoint(x: event.location.x, y: top - event.location.y))

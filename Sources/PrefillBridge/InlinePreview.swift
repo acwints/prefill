@@ -200,17 +200,21 @@ public enum ContainerLayout {
         containerRect: CGRect,
         measuredTextHeight: CGFloat,
         visibleScreenFrame vf: CGRect,
+        fullScreenFrame fullFrame: CGRect? = nil,
         minWidth: CGFloat = 320,
         footerHeight: CGFloat = 30,
         verticalPadding: CGFloat = 22
     ) -> CGRect {
-        let panelW = min(max(containerRect.width, minWidth), max(240, vf.width - 16))
+        let bounds = fullFrame ?? vf
+        let panelW = min(max(containerRect.width, minWidth), max(240, bounds.width - 16))
         let requiredH = min(260, max(22, ceil(measuredTextHeight)) + verticalPadding + footerHeight)
         let baseH = min(containerRect.height, 260)
         let panelH = max(baseH, requiredH)
 
         var x = containerRect.minX
-        x = min(max(x, vf.minX + 8), vf.maxX - panelW - 8)
+        let minX = min(vf.minX + 8, max(bounds.minX + 2, containerRect.minX))
+        let maxX = max(vf.maxX - panelW - 8, min(bounds.maxX - panelW - 2, containerRect.minX))
+        x = min(max(x, minX), maxX)
 
         var y: CGFloat
         if panelH <= baseH + 1 {
@@ -223,7 +227,11 @@ public enum ContainerLayout {
             // Upper half of screen (Chrome URL bar, Gmail search, top forms): anchor top edge & grow downward.
             y = containerRect.maxY - panelH
         }
-        y = min(max(y, vf.minY + 8), vf.maxY - panelH - 8)
+        // In full-screen apps or when the Dock sits below the app's composer, containerRect.minY can be below
+        // visibleFrame.minY (which reserves Dock height). Never shove the takeover box upward off the text box.
+        let minY = min(vf.minY + 8, max(bounds.minY + 2, containerRect.minY))
+        let maxY = max(vf.maxY - panelH - 8, min(bounds.maxY - panelH - 2, containerRect.maxY - panelH))
+        y = min(max(y, minY), maxY)
 
         return CGRect(x: x.rounded(), y: y.rounded(), width: panelW.rounded(), height: panelH.rounded())
     }

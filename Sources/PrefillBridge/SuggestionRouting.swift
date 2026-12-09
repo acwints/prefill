@@ -32,16 +32,21 @@ public enum SuggestionRouting {
         mode: SuggestMode,
         hasImage: Bool,
         hasJev: Bool,
+        isLocalJev: Bool = false,
+        isReplyComposeField: Bool = false,
         screenChars: Int,
         hasRecentStream: Bool
     ) -> Start {
+        // Local System One encoders (e.g. Laya 421M) excel at single-line forms, URL bars, and secret gates,
+        // but add latency and misclassify multi-line chat/AI composers (Slack, Won Code, Messages) — route those directly to the writer.
+        let useJev = hasJev && !(isLocalJev && isReplyComposeField)
         switch mode {
         case .interactive:
             // Screenshot pastes go straight to the vision-capable writer; Jev is text-only.
             if hasImage { return .writer(route: "vision_paste") }
-            return hasJev ? .jev : .writer(route: nil)
+            return useJev ? .jev : .writer(route: isReplyComposeField ? "chat_reply" : nil)
         case .prewarm:
-            if hasJev { return .jev }
+            if useJev { return .jev }
             return screenChars >= prewarmMinScreenChars || hasRecentStream ? .writer(route: "prewarm") : .skip
         }
     }

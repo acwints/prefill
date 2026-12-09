@@ -498,7 +498,8 @@ final class Overlay {
             let targetFrame = ContainerLayout.takeoverFrame(
                 containerRect: baseRect,
                 measuredTextHeight: textRect.height,
-                visibleScreenFrame: vf
+                visibleScreenFrame: vf,
+                fullScreenFrame: screen.frame
             )
             panel.setFrame(targetFrame, display: true)
             return

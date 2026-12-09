@@ -28,10 +28,19 @@ struct Suggester: Sendable {
     /// Returns nil when cancelled or when there is nothing worth showing or caching.
     func suggest(_ ctx: FieldContext, mode: SuggestMode, config: Config) async -> Result<SuggestOutcome, SuggestError>? {
         let jevEndpoint = config.resolvedJevEndpoint()
+        let isReplyCompose = !ctx.isSingleLine || FieldClassifier.isReplyComposeField(
+            role: ctx.role,
+            subrole: ctx.subrole,
+            labels: ctx.rawContext.labels + Array(ctx.descriptors.values),
+            placeholder: ctx.rawContext.placeholder,
+            inBrowserChrome: ctx.inBrowserChrome
+        )
         let start = SuggestionRouting.start(
             mode: mode,
             hasImage: ctx.attachedImageJPEG != nil,
             hasJev: jevEndpoint != nil,
+            isLocalJev: jevEndpoint?.providerName == "local",
+            isReplyComposeField: isReplyCompose,
             screenChars: ctx.screenBefore.count,
             hasRecentStream: !ctx.recentStream.isEmpty
         )

@@ -122,4 +122,15 @@ final class SuggestionSessionTests: XCTestCase {
         s.handle(.imagePasteFocused)
         XCTAssertTrue(s.allowsSuggestion(fieldIsEmpty: true, onBlankTrailingLine: false))
     }
+
+    func testRefocusedEmptyFieldReschedulesAfterOutsideClickUnlessTyped() {
+        var s = SuggestionSession()
+        s.handle(.presented(shown))
+        _ = s.handle(.outsideClick(overlayVisible: true))
+        XCTAssertEqual(s.handle(.refocusedEmptyField), [.cancelPending, .schedule(after: SuggestionSession.focusDelay)])
+
+        // Once the user typed in the field, clicking inside it does not re-trigger suggestions.
+        s.handle(.otherKey(hasModifiers: false))
+        XCTAssertEqual(s.handle(.refocusedEmptyField), [])
+    }
 }

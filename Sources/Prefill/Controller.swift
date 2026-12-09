@@ -39,6 +39,7 @@ final class Controller {
     private var suggestTask: Task<Void, Never>?
     private var debounce: DispatchWorkItem?
     private var pasteDebounce: DispatchWorkItem?
+    private var scrollCheck: DispatchWorkItem?
     private var preparedPids = Set<pid_t>()
     private var permissionTimer: Timer?
     private var appActivationObserver: NSObjectProtocol?
@@ -93,11 +94,29 @@ final class Controller {
                 self.send(.navigation)
             }
         }
+        keyTap.scrollHandler = { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.fieldControl.isInteracting, self.overlay.isVisible else { return }
+                self.scheduleScrollGeometryCheck()
+            }
+        }
         keyTap.mouseDownHandler = { [weak self] location in
             MainActor.assumeIsolated {
                 guard let self, !self.fieldControl.isInteracting else { return }
-                if self.overlay.frame.contains(location) { return }
-                self.send(.outsideClick(overlayVisible: self.overlay.isVisible))
+                if self.overlay.isVisible {
+                    if self.overlay.frame.contains(location) { return }
+                    self.send(.outsideClick(overlayVisible: true))
+                    return
+                }
+                // Clicking back into an already-focused empty field (e.g. Electron Slack/Won Code where clicking
+                // non-focusable message text dismissed the overlay without moving AX focus) should re-trigger suggestions.
+                if self.enabled, self.suggestTask == nil, self.session.mayFetch,
+                   let fieldRect = self.lastContext?.containerCocoaRect ?? self.lastContext?.fieldCocoaRect ?? self.lastSnapshot?.context.geometry.fieldRect,
+                   fieldRect.insetBy(dx: -6, dy: -6).contains(location) {
+                    self.send(.refocusedEmptyField)
+                    return
+                }
+                self.send(.outsideClick(overlayVisible: false))
             }
         }
         keyTap.mouseMovedHandler = { [weak self] location in
@@ -295,6 +314,7 @@ final class Controller {
             case .cancelPending:
                 debounce?.cancel()
                 pasteDebounce?.cancel()
+                scrollCheck?.cancel()
                 suggestTask?.cancel()
                 suggestTask = nil
                 overlay.hide()
@@ -540,6 +560,31 @@ final class Controller {
         let item = DispatchWorkItem { [weak self] in self?.fetch() }
         debounce = item
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    /// Only dismisses the overlay on scroll if the focused field itself actually moved on screen
+    /// (e.g. a scrolling webpage form). Scrolling Slack's sidebar or chat history keeps a pinned composer visible.
+    private func scheduleScrollGeometryCheck() {
+        scrollCheck?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, self.overlay.isVisible else { return }
+            guard let expectedFrame = self.lastContext?.fieldAXRect,
+                  let element = self.focusedElement,
+                  self.isActivelyFocused(element),
+                  let currentFrame = element.frame else {
+                self.send(.fieldChanged)
+                return
+            }
+            let moved = abs(expectedFrame.minX - currentFrame.minX) >= 2
+                || abs(expectedFrame.minY - currentFrame.minY) >= 2
+                || abs(expectedFrame.width - currentFrame.width) >= 2
+                || abs(expectedFrame.height - currentFrame.height) >= 2
+            if moved {
+                self.send(.fieldChanged)
+            }
+        }
+        scrollCheck = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06, execute: item)
     }
 
     private func fetch() {

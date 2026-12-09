@@ -494,7 +494,10 @@ public enum JevRouter {
         }
 
         // 4. Personal profile fact value picker.
-        if let profileAnswer = response.answers["pick_profile"] {
+        // Local System One encoders (e.g. Laya) must explicitly classify the field as `personal_fact`
+        // so screen mentions of the user's name/email never hijack chat or prose boxes.
+        if let profileAnswer = response.answers["pick_profile"],
+           (!localCalibration || (route == "personal_fact" && routeConfidence >= 0.55)) {
             let noneProb = profileAnswer.probabilities?[noneOption] ?? (profileAnswer.choice == noneOption ? (profileAnswer.confidence ?? 1) : 0)
             let minTop = route == "personal_fact" ? 0.35 : 0.60
             let ranked = topChoices(

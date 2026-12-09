@@ -144,5 +144,17 @@ final class InlinePreviewTests: XCTestCase {
         let topFrame = ContainerLayout.takeoverFrame(containerRect: topSearch, measuredTextHeight: 20, visibleScreenFrame: screen)
         XCTAssertEqual(topFrame.maxY, topSearch.maxY)
         XCTAssertGreaterThan(topFrame.height, topSearch.height)
+
+        // Full-screen composer sitting below visibleFrame.minY (Dock inset) stays locked to containerRect.minY.
+        let fullScreen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let dockVisible = CGRect(x: 0, y: 60, width: 1920, height: 989)
+        let fullScreenComposer = CGRect(x: 260, y: 14, width: 760, height: 74)
+        let locked = ContainerLayout.takeoverFrame(
+            containerRect: fullScreenComposer,
+            measuredTextHeight: 20,
+            visibleScreenFrame: dockVisible,
+            fullScreenFrame: fullScreen
+        )
+        XCTAssertEqual(locked.minY, fullScreenComposer.minY)
     }
 }

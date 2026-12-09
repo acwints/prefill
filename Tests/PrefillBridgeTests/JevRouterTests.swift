@@ -158,6 +158,13 @@ final class JevRouterTests: XCTestCase {
             "pick_profile": JevAnswer(choice: JevRouter.noneOption, confidence: 0.92, probabilities: [JevRouter.noneOption: 0.92, "p_0": 0.08]),
         ])
         XCTAssertEqual(JevRouter.decide(response: missingFactResponse, built: built, input: input), .delegateToWriter(route: "personal_fact"))
+
+        // Local Laya must NOT hijack a non-personal_fact route with a profile value.
+        let hijackedChat = JevResponse(answers: [
+            "route": JevAnswer(choice: "code_or_command", confidence: 0.55),
+            "pick_profile": JevAnswer(choice: "p_0", confidence: 0.85, probabilities: ["p_0": 0.85, JevRouter.noneOption: 0.15]),
+        ])
+        XCTAssertEqual(JevRouter.decide(response: hijackedChat, built: built, input: input, localCalibration: true), .delegateToWriter(route: "code_or_command"))
     }
 
     func testEndpointResolutionPrefersTypeSafeOverOpenRouter() {

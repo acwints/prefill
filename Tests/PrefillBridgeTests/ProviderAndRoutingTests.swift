@@ -172,6 +172,8 @@ final class SuggestionRoutingTests: XCTestCase {
     func testStartInteractive() {
         XCTAssertEqual(SuggestionRouting.start(mode: .interactive, hasImage: true, hasJev: true, screenChars: 0, hasRecentStream: false), .writer(route: "vision_paste"))
         XCTAssertEqual(SuggestionRouting.start(mode: .interactive, hasImage: false, hasJev: true, screenChars: 0, hasRecentStream: false), .jev)
+        XCTAssertEqual(SuggestionRouting.start(mode: .interactive, hasImage: false, hasJev: true, isLocalJev: true, isReplyComposeField: true, screenChars: 0, hasRecentStream: false), .writer(route: "chat_reply"))
+        XCTAssertEqual(SuggestionRouting.start(mode: .interactive, hasImage: false, hasJev: true, isLocalJev: true, isReplyComposeField: false, screenChars: 0, hasRecentStream: false), .jev)
         XCTAssertEqual(SuggestionRouting.start(mode: .interactive, hasImage: false, hasJev: false, screenChars: 0, hasRecentStream: false), .writer(route: nil))
     }
 
