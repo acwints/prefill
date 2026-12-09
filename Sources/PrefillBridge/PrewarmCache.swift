@@ -177,6 +177,7 @@ public final class PrewarmCache: @unchecked Sendable {
         "notion.id",
         "com.t3tools.t3code",
         "com.t3.code",
+        "ai.won.code",
     ]
 
     public static let messagingDomains: Set<String> = [
@@ -187,7 +188,6 @@ public final class PrewarmCache: @unchecked Sendable {
         "web.whatsapp.com",
         "messages.google.com",
         "mail.superhuman.com",
-        "x.com",
     ]
 
     public static let highIntentComposerDomains: Set<String> = [
@@ -200,7 +200,7 @@ public final class PrewarmCache: @unchecked Sendable {
         "notion.so",
     ]
 
-    public init(ttl: TimeInterval = 90, maxEntries: Int = 36, maxSpeculationsPerMinute: Int = 8) {
+    public init(ttl: TimeInterval = 120, maxEntries: Int = 36, maxSpeculationsPerMinute: Int = 4) {
         self.ttl = ttl
         self.maxEntries = maxEntries
         self.maxSpeculationsPerMinute = maxSpeculationsPerMinute
@@ -211,7 +211,7 @@ public final class PrewarmCache: @unchecked Sendable {
             return true
         }
         let lowerBundle = bundleID.lowercased()
-        if lowerBundle.contains("t3code") || lowerBundle.contains("t3-code") {
+        if lowerBundle.contains("t3code") || lowerBundle.contains("t3-code") || lowerBundle.contains("won.code") {
             return true
         }
         if let host = url.flatMap({ URL(string: $0)?.host?.lowercased() }) {
@@ -224,8 +224,8 @@ public final class PrewarmCache: @unchecked Sendable {
     }
 
     /// Deep, testable page-level pre-warm selection policy: enforces privacy scenes, skips Apple Mail
-    /// inbox-list views, blocks integrated terminals, prefers an actually discovered empty compose box,
-    /// and falls back to a synthetic reply box only for known messaging surfaces.
+    /// inbox-list views and active AI-working turns, blocks integrated terminals, prefers an actually discovered
+    /// empty compose box, and falls back to a synthetic reply box only for known messaging surfaces.
     public static func selectFieldToPrewarm(
         bundleID: String,
         windowTitle: String,
@@ -248,6 +248,10 @@ public final class PrewarmCache: @unchecked Sendable {
         let lowerTitle = windowTitle.lowercased()
         if bundleID == "com.apple.mail",
            (lowerTitle.contains("all inboxes") || lowerTitle.hasPrefix("inbox") || windowTitle.isEmpty) {
+            return nil
+        }
+        // Skip prewarming coding/AI agents while a turn is actively running (the reply context will be stale).
+        if lowerTitle.hasPrefix("working:") || lowerTitle.hasPrefix("working ") {
             return nil
         }
 

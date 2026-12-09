@@ -436,6 +436,19 @@ final class Overlay {
         present()
     }
 
+    /// Silently appends newly streamed suggestions (#2, #3...) while #1 is already visible, with zero flicker.
+    func updateSuggestions(_ items: [String]) {
+        guard isVisible, !items.isEmpty else { return }
+        let currentIndex = min(model.index, items.count - 1)
+        let currentTextChanged = !model.suggestions.indices.contains(currentIndex)
+            || model.suggestions[currentIndex] != items[currentIndex]
+        model.suggestions = items
+        model.index = max(0, currentIndex)
+        if currentTextChanged {
+            layoutPanel()
+        }
+    }
+
     func next() {
         guard !model.suggestions.isEmpty else { return }
         model.index = (model.index + 1) % model.suggestions.count

@@ -6,7 +6,7 @@ import PrefillBridge
 /// changed, or one the pointer is approaching. Results land in `cache` for an instant answer on focus.
 @MainActor
 final class Prewarmer {
-    let cache = PrewarmCache(ttl: 90, maxEntries: 36, maxSpeculationsPerMinute: 8)
+    let cache = PrewarmCache(ttl: 120, maxEntries: 36, maxSpeculationsPerMinute: 4)
 
     private let suggester: Suggester
     private let stream: StreamWatcher
@@ -14,9 +14,9 @@ final class Prewarmer {
     private var lastAttempt: [PrewarmKey: Date] = [:]
 
     /// Minimum time between attempts for the same field.
-    static let retryInterval: TimeInterval = 12
-    /// Pointer distance around a field that counts as approaching it.
-    static let hoverHalo: CGFloat = 56
+    static let retryInterval: TimeInterval = 30
+    /// Tight pointer halo around a reply composer before click.
+    static let hoverHalo: CGFloat = 28
 
     init(suggester: Suggester, stream: StreamWatcher, fieldControl: AppFieldControl) {
         self.suggester = suggester
@@ -25,7 +25,7 @@ final class Prewarmer {
     }
 
     func pageChanged(_ page: PageSnapshot, config: Config) {
-        guard config.liveStream, config.prewarm else { return }
+        guard config.liveStream, config.prewarm, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
         guard let field = PrewarmCache.selectFieldToPrewarm(
             bundleID: page.bundleID,
             windowTitle: page.windowTitle,
@@ -39,13 +39,24 @@ final class Prewarmer {
 
     func pointerMoved(to mouseCocoa: NSPoint, config: Config) {
         guard config.prewarm,
+              !ProcessInfo.processInfo.isLowPowerModeEnabled,
               let page = stream.latestPage,
               Date().timeIntervalSince(page.capturedAt) <= 15,
               !page.fields.isEmpty,
+              PrewarmCache.isPrewarmCandidate(bundleID: page.bundleID, url: page.url),
+              !page.windowTitle.lowercased().hasPrefix("working:"),
+              !page.windowTitle.lowercased().hasPrefix("working "),
               let front = NSWorkspace.shared.frontmostApplication,
               front.bundleIdentifier == page.bundleID,
               front.processIdentifier != getpid(),
-              let hovered = HoverProximity.hoveredField(mouseCocoa: mouseCocoa, fields: page.fields, halo: Self.hoverHalo)
+              let hovered = HoverProximity.hoveredField(mouseCocoa: mouseCocoa, fields: page.fields, halo: Self.hoverHalo),
+              FieldClassifier.isReplyComposeField(
+                  role: hovered.role,
+                  subrole: hovered.subrole,
+                  labels: hovered.label.isEmpty ? [] : [hovered.label],
+                  placeholder: hovered.placeholder.isEmpty ? nil : hovered.placeholder,
+                  inBrowserChrome: false
+              )
         else { return }
         prewarm(hovered, page: page, config: config)
     }

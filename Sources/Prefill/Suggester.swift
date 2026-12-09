@@ -13,6 +13,20 @@ struct SuggestOutcome: Sendable, Equatable {
     var latencyMs: Int
 }
 
+/// Thread-safe high-water mark so streaming emits only when a new completed suggestion arrives.
+private final class EmittedTracker: @unchecked Sendable {
+    private let lock = NSLock()
+    private var maxEmitted = 0
+
+    func shouldEmit(count: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard count > maxEmitted else { return false }
+        maxEmitted = count
+        return true
+    }
+}
+
 /// One pipeline for interactive and background (prewarm) suggestions: Jev routing, then the writer if needed.
 /// Stateless; cancel a request by cancelling the Task that awaits it.
 struct Suggester: Sendable {
@@ -26,7 +40,12 @@ struct Suggester: Sendable {
 
     /// Interactive requests return a result or an error to show. Prewarm requests return only usable drafts.
     /// Returns nil when cancelled or when there is nothing worth showing or caching.
-    func suggest(_ ctx: FieldContext, mode: SuggestMode, config: Config) async -> Result<SuggestOutcome, SuggestError>? {
+    func suggest(
+        _ ctx: FieldContext,
+        mode: SuggestMode,
+        config: Config,
+        onPartial: (@Sendable (SuggestOutcome) async -> Void)? = nil
+    ) async -> Result<SuggestOutcome, SuggestError>? {
         let jevEndpoint = config.resolvedJevEndpoint()
         let isReplyCompose = !ctx.isSingleLine || FieldClassifier.isReplyComposeField(
             role: ctx.role,
@@ -95,7 +114,7 @@ struct Suggester: Sendable {
             TelemetryStore.record(TelemetryEvent(kind: .suppressed, source: "jev", route: reason, bundleID: ctx.bundleID, latencyMs: jevMs))
             return .success(SuggestOutcome(suggestions: [], source: "jev", route: reason, latencyMs: jevMs))
         case .writer(let route):
-            return await write(ctx, mode: mode, config: config, route: route)
+            return await write(ctx, mode: mode, config: config, route: route, onPartial: onPartial)
         }
     }
 
@@ -110,7 +129,13 @@ struct Suggester: Sendable {
 
     // MARK: - Writer (Anthropic, OpenRouter, OpenAI / Ollama compatible)
 
-    private func write(_ ctx: FieldContext, mode: SuggestMode, config: Config, route: String?) async -> Result<SuggestOutcome, SuggestError>? {
+    private func write(
+        _ ctx: FieldContext,
+        mode: SuggestMode,
+        config: Config,
+        route: String?,
+        onPartial: (@Sendable (SuggestOutcome) async -> Void)? = nil
+    ) async -> Result<SuggestOutcome, SuggestError>? {
         let (stableNotes, dynamicNotes) = Brain.promptNotes(for: ctx)
         let userText = Self.prompt(ctx, count: config.count)
         if mode == .interactive {
@@ -131,11 +156,42 @@ struct Suggester: Sendable {
 
         let parsed: Result<[String], SuggestError>
         do {
-            let (data, status) = try await llm.send(endpoint: endpoint, body: body, timeout: mode == .prewarm ? 22 : 30)
-            let raw = endpoint.isAnthropic
-                ? WriterCodec.parseAnthropicResponse(data: data, statusCode: status)
-                : WriterCodec.parseOpenAIResponse(data: data, statusCode: status)
-            parsed = raw.mapError { SuggestError(description: $0.description) }
+            if mode == .interactive, let onPartial {
+                let rawCtx = ctx.rawContext
+                let isSingleLine = ctx.isSingleLine
+                let emitted = EmittedTracker()
+                let (text, status, errData) = try await llm.sendStreaming(endpoint: endpoint, body: body, timeout: 30) { accumulated in
+                    let completed = WriterCodec.extractCompletedSuggestions(fromPartialJSON: accumulated)
+                    let filtered = PrefillCompatibility.filterSuggestions(completed, context: rawCtx, isSingleLine: isSingleLine)
+                    if emitted.shouldEmit(count: filtered.count) {
+                        let elapsed = Int(Date().timeIntervalSince(started) * 1000)
+                        await onPartial(SuggestOutcome(suggestions: filtered, source: source, route: route, latencyMs: elapsed))
+                    }
+                }
+                if status >= 400 {
+                    let raw = endpoint.isAnthropic
+                        ? WriterCodec.parseAnthropicResponse(data: errData, statusCode: status)
+                        : WriterCodec.parseOpenAIResponse(data: errData, statusCode: status)
+                    parsed = raw.mapError { SuggestError(description: $0.description) }
+                } else if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    parsed = .success([])
+                } else {
+                    let full = WriterCodec.extractSuggestionList(fromJSONText: text)
+                    switch full {
+                    case .success(let items):
+                        parsed = .success(items)
+                    case .failure(let err):
+                        let partial = WriterCodec.extractCompletedSuggestions(fromPartialJSON: text)
+                        parsed = partial.isEmpty ? .failure(SuggestError(description: err.description)) : .success(partial)
+                    }
+                }
+            } else {
+                let (data, status) = try await llm.send(endpoint: endpoint, body: body, timeout: mode == .prewarm ? 22 : 30)
+                let raw = endpoint.isAnthropic
+                    ? WriterCodec.parseAnthropicResponse(data: data, statusCode: status)
+                    : WriterCodec.parseOpenAIResponse(data: data, statusCode: status)
+                parsed = raw.mapError { SuggestError(description: $0.description) }
+            }
         } catch let err as URLError where err.code == .cancelled {
             return nil
         } catch is CancellationError {

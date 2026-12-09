@@ -90,9 +90,28 @@ final class VisionAndPrewarmTests: XCTestCase {
     func testExpandedPrewarmCandidatesIncludeAIChatAndComposers() {
         XCTAssertTrue(PrewarmCache.isPrewarmCandidate(bundleID: "com.anthropic.claudefordesktop", url: nil))
         XCTAssertTrue(PrewarmCache.isPrewarmCandidate(bundleID: "com.t3tools.t3code", url: nil))
+        XCTAssertTrue(PrewarmCache.isPrewarmCandidate(bundleID: "ai.won.code", url: nil))
         XCTAssertTrue(PrewarmCache.isPrewarmCandidate(bundleID: "com.google.Chrome", url: "https://claude.ai/chat/123"))
         XCTAssertTrue(PrewarmCache.isPrewarmCandidate(bundleID: "com.google.Chrome", url: "https://github.com/org/repo/pull/1"))
+        XCTAssertFalse(PrewarmCache.isPrewarmCandidate(bundleID: "com.google.Chrome", url: "https://x.com/search?q=test"))
         XCTAssertFalse(PrewarmCache.isPrewarmCandidate(bundleID: "com.apple.dt.Xcode", url: nil))
+
+        // Active "Working:" AI agent windows skip prewarming until the agent finishes.
+        let compose = DiscoveredField(role: "AXTextArea", label: "Message", placeholder: "Ask anything...", cocoaRect: CGRect(x: 100, y: 100, width: 600, height: 60), isEmpty: true)
+        XCTAssertNil(PrewarmCache.selectFieldToPrewarm(
+            bundleID: "ai.won.code",
+            windowTitle: "Working: Score AI Engineer Candidates - won",
+            url: nil,
+            text: "Running tools...",
+            fields: [compose]
+        ))
+        XCTAssertEqual(PrewarmCache.selectFieldToPrewarm(
+            bundleID: "ai.won.code",
+            windowTitle: "Score AI Engineer Candidates - won",
+            url: nil,
+            text: "Done!",
+            fields: [compose]
+        ), compose)
     }
 
     func testVisionImageProcessorEncodesAndHashesClipboardImagesDeterministically() throws {

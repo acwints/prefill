@@ -674,9 +674,28 @@ final class Controller {
         }
         guard session.isCurrent(gen) else { return }
         lastContext = ctx
-        guard let result = await suggester.suggest(ctx, mode: .interactive, config: config),
-              session.isCurrent(gen) else { return }
-        handleSuggestResult(result, ctx: ctx, anchorCocoa: ctx.anchorCocoaRect)
+        var presentedStreamed = false
+        let anchor = ctx.anchorCocoaRect
+        let result = await suggester.suggest(ctx, mode: .interactive, config: config) { [weak self] partial in
+            await MainActor.run { [weak self] in
+                guard let self, self.session.isCurrent(gen), let anchor, !partial.suggestions.isEmpty else { return }
+                if !presentedStreamed {
+                    presentedStreamed = true
+                    self.status = ""
+                    self.presentOutcome(partial, ctx: ctx, anchorCocoa: anchor)
+                } else if self.overlay.isVisible {
+                    self.overlay.updateSuggestions(partial.suggestions)
+                }
+            }
+        }
+        guard let result, session.isCurrent(gen) else { return }
+        if presentedStreamed {
+            if case .success(let outcome) = result, !outcome.suggestions.isEmpty, overlay.isVisible {
+                overlay.updateSuggestions(outcome.suggestions)
+            }
+            return
+        }
+        handleSuggestResult(result, ctx: ctx, anchorCocoa: anchor)
     }
 
     private func enrichScreenTextOffMain(_ ctx: FieldContext, element: AXUIElement?) async -> FieldContext {

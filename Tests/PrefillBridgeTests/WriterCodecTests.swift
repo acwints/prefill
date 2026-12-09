@@ -134,6 +134,50 @@ final class WriterCodecTests: XCTestCase {
         )
     }
 
+    func testSSELineParsingAndIncrementalCompletedSuggestionsExtraction() {
+        // Anthropic SSE lines
+        XCTAssertEqual(
+            WriterCodec.parseSSELine(#"data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"{\"suggestions\":[\"Yes"}}"#, anthropic: true),
+            .text("{\"suggestions\":[\"Yes")
+        )
+        XCTAssertEqual(WriterCodec.parseSSELine(#"data: {"type":"message_stop"}"#, anthropic: true), .done)
+        XCTAssertEqual(
+            WriterCodec.parseSSELine(#"data: {"type":"error","error":{"message":"overloaded"}}"#, anthropic: true),
+            .error("overloaded")
+        )
+
+        // OpenAI SSE lines
+        XCTAssertEqual(
+            WriterCodec.parseSSELine(#"data: {"choices":[{"delta":{"content":"hello"}}]}"#, anthropic: false),
+            .text("hello")
+        )
+        XCTAssertEqual(WriterCodec.parseSSELine("data: [DONE]", anthropic: false), .done)
+
+        // Incremental JSON array extraction: returns nothing mid-string, emits #1 as soon as closing quote arrives.
+        XCTAssertEqual(WriterCodec.extractCompletedSuggestions(fromPartialJSON: #"{"suggestions":["Sounds good"#), [])
+        XCTAssertEqual(
+            WriterCodec.extractCompletedSuggestions(fromPartialJSON: #"{"suggestions":["Sounds good!""#),
+            ["Sounds good!"]
+        )
+        XCTAssertEqual(
+            WriterCodec.extractCompletedSuggestions(fromPartialJSON: #"{"suggestions":["He said \"yes\"\nfor sure", "Let's do it"#),
+            ["He said \"yes\"\nfor sure"]
+        )
+        XCTAssertEqual(
+            WriterCodec.extractCompletedSuggestions(fromPartialJSON: #"{"suggestions":["One", "Two", "One"]}"#),
+            ["One", "Two"]
+        )
+        // Defers extraction while inside an unclosed <think> block, then extracts after </think>.
+        XCTAssertEqual(
+            WriterCodec.extractCompletedSuggestions(fromPartialJSON: #"<think>{"suggestions":["draft"]}"#),
+            []
+        )
+        XCTAssertEqual(
+            WriterCodec.extractCompletedSuggestions(fromPartialJSON: #"<think>thinking</think>{"suggestions":["Final!"]"#),
+            ["Final!"]
+        )
+    }
+
     func testPrewarmFieldSelectionEnforcesMailInboxPrivacyAndTerminalGuards() {
         // Apple Mail All Inboxes is suppressed
         XCTAssertNil(PrewarmCache.selectFieldToPrewarm(

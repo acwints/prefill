@@ -330,4 +330,118 @@ public enum WriterCodec {
               start < end else { return nil }
         return String(text[start...end])
     }
+
+    // MARK: - Incremental SSE streaming
+
+    public enum SSEDelta: Equatable, Sendable {
+        case text(String)
+        case error(String)
+        case done
+        case ignore
+    }
+
+    /// Parses one `data: ...` SSE line from Anthropic Messages API or OpenAI-compatible Chat Completions API.
+    public static func parseSSELine(_ rawLine: String, anthropic: Bool) -> SSEDelta {
+        let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard line.hasPrefix("data:") else { return .ignore }
+        let payload = line.dropFirst(5).trimmingCharacters(in: .whitespacesAndNewlines)
+        if payload.isEmpty { return .ignore }
+        if payload == "[DONE]" { return .done }
+        guard let obj = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] else {
+            return .ignore
+        }
+        if anthropic {
+            let type = obj["type"] as? String ?? ""
+            switch type {
+            case "content_block_delta":
+                if let delta = obj["delta"] as? [String: Any],
+                   delta["type"] as? String == "text_delta",
+                   let text = delta["text"] as? String, !text.isEmpty {
+                    return .text(text)
+                }
+                return .ignore
+            case "message_stop":
+                return .done
+            case "error":
+                let msg = (obj["error"] as? [String: Any])?["message"] as? String ?? "Streaming error"
+                return .error(msg)
+            default:
+                return .ignore
+            }
+        } else {
+            if let err = obj["error"] as? [String: Any], let msg = err["message"] as? String {
+                return .error(msg)
+            }
+            if let choices = obj["choices"] as? [[String: Any]],
+               let first = choices.first,
+               let delta = first["delta"] as? [String: Any],
+               let content = delta["content"] as? String, !content.isEmpty {
+                return .text(content)
+            }
+            return .ignore
+        }
+    }
+
+    /// Extracts all *completed* string elements from a partially streamed `{"suggestions": ["...", ...]}` JSON payload.
+    /// Returns suggestion #1 as soon as its closing quote arrives so Prefill can paint ghost text at TTFT with zero partial-word flicker.
+    public static func extractCompletedSuggestions(fromPartialJSON partial: String) -> [String] {
+        // Wait until any `<think>...</think>` reasoning block finishes before scanning for JSON.
+        var text = partial
+        if let regex = try? NSRegularExpression(pattern: "<think>[\\s\\S]*?</think>", options: [.caseInsensitive]) {
+            let range = NSRange(text.startIndex..<text.endIndex, in: text)
+            text = regex.stringByReplacingMatches(in: text, range: range, withTemplate: "")
+        }
+        if text.range(of: "<think>", options: [.caseInsensitive]) != nil {
+            return []
+        }
+
+        guard let keyRange = text.range(of: "\"suggestions\"") else { return [] }
+        var idx = keyRange.upperBound
+        while idx < text.endIndex && text[idx] != "[" {
+            idx = text.index(after: idx)
+        }
+        guard idx < text.endIndex, text[idx] == "[" else { return [] }
+        idx = text.index(after: idx)
+
+        var seen = Set<String>()
+        var results: [String] = []
+
+        while idx < text.endIndex {
+            // Skip whitespace and commas between array elements.
+            while idx < text.endIndex && (text[idx].isWhitespace || text[idx] == ",") {
+                idx = text.index(after: idx)
+            }
+            guard idx < text.endIndex else { break }
+            if text[idx] == "]" { break }
+            guard text[idx] == "\"" else { break }
+
+            let literalStart = idx
+            idx = text.index(after: idx)
+            var escaped = false
+            var closed = false
+            while idx < text.endIndex {
+                let ch = text[idx]
+                if escaped {
+                    escaped = false
+                } else if ch == "\\" {
+                    escaped = true
+                } else if ch == "\"" {
+                    let literalEnd = text.index(after: idx)
+                    let rawLiteral = String(text[literalStart..<literalEnd])
+                    if let decoded = try? JSONDecoder().decode(String.self, from: Data(rawLiteral.utf8)) {
+                        if !decoded.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                           seen.insert(decoded).inserted {
+                            results.append(decoded)
+                        }
+                    }
+                    idx = literalEnd
+                    closed = true
+                    break
+                }
+                idx = text.index(after: idx)
+            }
+            if !closed { break }
+        }
+        return results
+    }
 }

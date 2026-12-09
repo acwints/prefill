@@ -164,6 +164,45 @@ public struct LLMClient: Sendable {
         return (data, response.statusCode)
     }
 
+    /// Streams SSE text deltas from Anthropic or OpenAI-compatible endpoints, invoking `onText` with the accumulated text
+    /// on every text delta so callers can render Suggestion #1 as soon as it completes.
+    public func sendStreaming(
+        endpoint: ProviderEndpoint,
+        body: [String: Any],
+        timeout: TimeInterval,
+        onText: @Sendable (String) async -> Void
+    ) async throws -> (text: String, status: Int, errorBody: Data?) {
+        var streamBody = body
+        streamBody["stream"] = true
+        let req = Self.makeRequest(endpoint: endpoint, body: streamBody, timeout: timeout)
+        let (bytes, response) = try await URLSession.shared.bytes(for: req)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        guard (200..<300).contains(http.statusCode) else {
+            var errData = Data()
+            for try await b in bytes {
+                errData.append(b)
+                if errData.count >= 16_384 { break }
+            }
+            return ("", http.statusCode, errData)
+        }
+        var accumulated = ""
+        for try await line in bytes.lines {
+            if Task.isCancelled { throw CancellationError() }
+            switch WriterCodec.parseSSELine(line, anthropic: endpoint.isAnthropic) {
+            case .text(let chunk):
+                accumulated += chunk
+                await onText(accumulated)
+            case .error(let msg):
+                throw LLMError.http(status: http.statusCode, message: msg)
+            case .done:
+                return (accumulated, http.statusCode, nil)
+            case .ignore:
+                continue
+            }
+        }
+        return (accumulated, http.statusCode, nil)
+    }
+
     /// One system + user prompt, returning the reply text. With `jsonSchema`, Anthropic uses structured
     /// output and OpenAI-compatible providers use JSON mode with the schema described in the system prompt.
     public func complete(
