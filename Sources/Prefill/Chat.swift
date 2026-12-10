@@ -11,7 +11,10 @@ final class Chat: ObservableObject {
     var visibleMessages: [ChatMessage] { mailbox.messages(in: .inbox) }
     var unreadCount: Int { mailbox.unreadCount }
     var unread: Bool { unreadCount > 0 }
-    @Published var tab = 0 { didSet { if panelOpen { visible = tab == 0 } } }
+    var unreadChanges: AnyPublisher<Bool, Never> {
+        $mailbox.map { $0.unreadCount > 0 }.removeDuplicates().eraseToAnyPublisher()
+    }
+    var tab = 0 { didSet { if panelOpen { visible = tab == 0 } } }
     var panelOpen = false { didSet { visible = panelOpen && tab == 0 } }
     @Published private(set) var busy = false
     @Published private(set) var error: String?

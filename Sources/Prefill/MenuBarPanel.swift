@@ -3,8 +3,10 @@ import AppKit
 import SwiftUI
 
 struct MenuBarPanel: View {
-    @ObservedObject var chat: Chat
-    @ObservedObject var pause: PauseModel
+    let chat: Chat
+    let pause: PauseModel
+    @State private var tab = 0
+    @State private var unread = false
     @State private var excludedApps = SettingsStore.shared.current.excludedApps
     let appControl: AppFieldControl
     let onApply: (Config) -> Void
@@ -12,11 +14,13 @@ struct MenuBarPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Prefill", selection: $chat.tab) {
-                Text(chat.unread ? "Chat •" : "Chat").tag(0)
+            Picker("Prefill", selection: $tab) {
+                Text(unread ? "Chat •" : "Chat").tag(0)
                 Text("Apps").tag(1)
                 Text("Settings").tag(2)
             }
+            .onReceive(chat.unreadChanges) { unread = $0 }
+            .onChange(of: tab) { _, value in chat.tab = value }
             .pickerStyle(.segmented)
             .labelsHidden()
             .padding(.horizontal, 16)
@@ -24,10 +28,10 @@ struct MenuBarPanel: View {
             .padding(.bottom, 8)
 
             ZStack {
-                if chat.tab == 0 {
+                if tab == 0 {
                     ChatView(chat: chat)
                 }
-                if chat.tab == 1 {
+                if tab == 1 {
                     ScrollView {
                         AppSuggestionSettings(control: appControl, excludedApps: excludedApps) { appID in
                             var config = SettingsStore.shared.current
@@ -41,17 +45,17 @@ struct MenuBarPanel: View {
                     .onAppear { excludedApps = SettingsStore.shared.current.excludedApps }
                 }
                 SettingsRootView(onApply: onApply, onPermissions: onPermissions)
-                    .opacity(chat.tab == 2 ? 1 : 0)
-                    .allowsHitTesting(chat.tab == 2)
+                    .opacity(tab == 2 ? 1 : 0)
+                    .allowsHitTesting(tab == 2)
                     .disabled(chat.tab != 2)
                     .accessibilityHidden(chat.tab != 2)
             }
             .frame(height: 440)
 
             Divider()
-            PauseBar(pause: pause)
+            PauseBar(pause: pause, chat: chat)
                 .padding(.horizontal, 16)
-                .frame(height: 38)
+                .frame(height: 40)
         }
         .frame(width: 380)
     }
@@ -102,25 +106,38 @@ final class PauseModel: ObservableObject {
 
 private struct PauseBar: View {
     @ObservedObject var pause: PauseModel
+    let chat: Chat
+    @State private var proactive = true
 
     var body: some View {
         HStack {
             if pause.isPaused {
                 Text(PauseModel.label(pause.until))
                     .foregroundStyle(.secondary)
-                Spacer()
-                Button("Resume") { pause.onResume?() }
-            } else {
-                Spacer()
-                Menu("Pause Prefill") {
-                    ForEach(PauseOption.allCases, id: \.self) { option in
-                        Button(option.title) { pause.onPause?(option) }
+            }
+            Spacer()
+            Menu {
+                if pause.isPaused {
+                    Button("Resume Prefill") { pause.onResume?() }
+                } else {
+                    Menu("Pause Prefill") {
+                        ForEach(PauseOption.allCases, id: \.self) { option in
+                            Button(option.title) { pause.onPause?(option) }
+                        }
                     }
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
+                Divider()
+                Button(proactive ? "Pause proactive messages" : "Resume proactive messages") {
+                    chat.proactive.toggle()
+                }
+            } label: {
+                Label("Pause controls", systemImage: pause.isPaused ? "pause.circle.fill" : "pause.circle")
+                    .padding(.trailing, 12)
             }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
         }
         .font(.system(size: 12))
+        .onReceive(chat.$proactive.removeDuplicates()) { proactive = $0 }
     }
 }
