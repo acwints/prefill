@@ -76,10 +76,12 @@ public enum PrefillCompatibility {
         let policy = compatibilityStore.policy(for: context)
         let browserChrome = isBrowserChrome(context)
         let userExcluded = excludedApps.contains(context.target.bundleIdentifier)
+        let labels = context.labels + [context.placeholder].compactMap { $0 }
         let isSensitive = policy.excludesSecureField
             || context.traits.isSecureTextEntry
             || context.traits.isPasswordField
             || context.traits.isPasswordManagerContext
+            || labels.contains(where: FieldClassifier.isSensitiveFieldLabel)
         let isIntegratedTerminal = FieldClassifier.isIntegratedTerminal(
             bundleID: context.target.bundleIdentifier,
             labels: context.labels,

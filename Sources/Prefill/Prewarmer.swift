@@ -66,6 +66,7 @@ final class Prewarmer {
               !StreamBuffer.isPrivateScene(bundleID: page.bundleID, windowTitle: page.windowTitle, url: page.url, excludedApps: config.excludedApps)
         else { return }
         let labels = [field.label, field.placeholder].filter { !$0.isEmpty }
+        if labels.contains(where: FieldClassifier.isSensitiveFieldLabel) { return }
         if FieldClassifier.isIntegratedTerminal(bundleID: page.bundleID, labels: labels, placeholder: field.placeholder) { return }
 
         let key = PrewarmKey(bundleID: page.bundleID, windowTitle: page.windowTitle, fieldKey: field.fieldKey)

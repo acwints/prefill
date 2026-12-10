@@ -212,6 +212,9 @@ final class WriterCodecTests: XCTestCase {
         // Sensitive field label centralized guard
         XCTAssertTrue(FieldClassifier.isSensitiveFieldLabel("Enter 2FA verification code"))
         XCTAssertTrue(FieldClassifier.isSensitiveFieldLabel("Card CVV"))
+        XCTAssertTrue(FieldClassifier.isSensitiveFieldLabel("Digit 1 of 4"))
+        XCTAssertTrue(FieldClassifier.isSensitiveFieldLabel("Digit 6 of 6"))
+        XCTAssertTrue(FieldClassifier.isSensitiveFieldLabel("One-time passcode"))
         XCTAssertFalse(FieldClassifier.isSensitiveFieldLabel("Message #general"))
     }
 }

@@ -52,6 +52,17 @@ final class PrefillBridgeTests: XCTestCase {
         let otpDecision = PrefillCompatibility.decision(for: otpField, excludedApps: [])
         XCTAssertFalse(otpDecision.shouldSuggest)
         XCTAssertFalse(otpDecision.allowsLearning)
+
+        let segmentedOTPField = TextFieldContext(
+            beforeCursor: "",
+            target: AppTarget(bundleIdentifier: "com.google.Chrome", appName: "Chrome", domain: "example.com"),
+            placeholder: "Enter digit",
+            labels: ["Digit 1 of 4"],
+            traits: TextFieldTraits(isWebField: true)
+        )
+        let segmentedDecision = PrefillCompatibility.decision(for: segmentedOTPField, excludedApps: [])
+        XCTAssertFalse(segmentedDecision.shouldSuggest)
+        XCTAssertFalse(segmentedDecision.allowsLearning)
     }
 
     func testSuffixOverlapFilterDropsAndTruncatesDuplicatingSuggestions() {

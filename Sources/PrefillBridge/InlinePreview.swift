@@ -41,13 +41,18 @@ public enum FieldClassifier {
 
     private static let sensitiveTerms = [
         "password", "passcode", "cvv", "cvc", "card number", "security code",
-        "ssn", "social security", "otp", "verification code", "2fa", "secret", "token", "api key"
+        "ssn", "social security", "otp", "one-time code", "one time code",
+        "verification code", "2fa", "secret", "token", "api key", "pin code"
     ]
 
     /// Single source of truth for sensitive/secret field labels across Brain observation and safety gates.
     public static func isSensitiveFieldLabel(_ label: String) -> Bool {
         let lower = label.lowercased()
-        return sensitiveTerms.contains { lower.contains($0) }
+        if sensitiveTerms.contains(where: { lower.contains($0) }) {
+            return true
+        }
+        // Multi-box OTP/PIN inputs commonly expose labels like "Digit 1 of 4" or "Character 2 of 6".
+        return lower.range(of: #"^\s*(digit|character)\s+\d+\s+of\s+\d+\s*$"#, options: .regularExpression) != nil
     }
 
     public static func isSearchField(
