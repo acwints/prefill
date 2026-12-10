@@ -118,6 +118,16 @@ final class InlinePreviewTests: XCTestCase {
         XCTAssertGreaterThan(darkSampled!.ghostTextWhite, 0.5)
     }
 
+    func testGhostTextContrastAcrossGrayscale() {
+        for channel in 0...255 {
+            let value = Double(channel) / 255
+            let sample = SampledFieldColor(red: value, green: value, blue: value)
+            let luminance = sample.relativeLuminance
+            let ratio = sample.ghostTextWhite == 0 ? (luminance + 0.05) / 0.05 : 1.05 / (luminance + 0.05)
+            XCTAssertGreaterThanOrEqual(ratio, 4.5, "Gray level \(channel)")
+        }
+    }
+
     func testContainerLayoutSelectsComposerWrapperAndExpandsWithoutSwallowingWindow() {
         let slackField = CGRect(x: 260, y: 76, width: 760, height: 40)
         let slackComposer = CGRect(x: 256, y: 36, width: 768, height: 118)

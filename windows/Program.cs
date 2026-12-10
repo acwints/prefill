@@ -12,6 +12,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        Application.SetColorMode(SystemColorMode.System);
 #if PREFILL_TEST
         if (args is ["--self-test"]) return SelfTest.Run();
         if (args is ["--test-editor", var directory]) return SelfTest.Editor(directory);

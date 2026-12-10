@@ -44,6 +44,7 @@ private struct SourceLogoBadge: View {
         .padding(.horizontal, 6)
         .padding(.vertical, 2)
         .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.06)))
+        .help(source)
     }
 
     @ViewBuilder
@@ -51,20 +52,20 @@ private struct SourceLogoBadge: View {
         switch source {
         case "anthropic":
             ClaudeStarburstShape()
-                .fill(Color(red: 0.85, green: 0.47, blue: 0.34))
+                .fill(Color.secondary)
                 .frame(width: 11, height: 11)
         case "jev":
             JevMarkShape()
-                .fill(Color(red: 0.20, green: 0.62, blue: 0.96))
+                .fill(Color.secondary)
                 .frame(width: 11, height: 11)
         case "prewarm":
             Image(systemName: "bolt.fill")
                 .font(.system(size: 9.5, weight: .bold))
-                .foregroundStyle(Color.orange)
+                .foregroundStyle(.secondary)
         case "vision":
             Image(systemName: "eye.fill")
                 .font(.system(size: 9.5, weight: .semibold))
-                .foregroundStyle(Color.purple)
+                .foregroundStyle(.secondary)
         case "openrouter":
             Image(systemName: "arrow.triangle.branch")
                 .font(.system(size: 9.5, weight: .semibold))
@@ -112,6 +113,29 @@ private struct JevMarkShape: Shape {
     }
 }
 
+private struct PrefillOverlayButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Feedback(label: configuration.label, isPressed: configuration.isPressed)
+    }
+
+    private struct Feedback: View {
+        let label: ButtonStyleConfiguration.Label
+        let isPressed: Bool
+        @State private var isHovered = false
+
+        var body: some View {
+            label
+                .background {
+                    if isHovered || isPressed {
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color.primary.opacity(isPressed ? 0.16 : 0.08))
+                    }
+                }
+                .onHover { isHovered = $0 }
+        }
+    }
+}
+
 /// Unified full-element takeover surface: cleanly covers the entire text box container (e.g. Slack's
 /// full rounded composer or T3 Code's input card) with the ghost suggestion + blinking end caret +
 /// integrated footer controls — zero floating pill overlap, zero double borders, zero double cursors.
@@ -121,7 +145,7 @@ private struct OverlayRootView: View {
     private var suggestionForeground: Color {
         if let bg = model.sampledBackground {
             // Crisp, legible ghost tint matched to sampled field luminance.
-            return bg.isLight ? Color.black.opacity(0.62) : Color.white.opacity(0.72)
+            return Color(white: bg.ghostTextWhite)
         }
         return Color.primary.opacity(0.68)
     }
@@ -186,7 +210,7 @@ private struct OverlayRootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PrefillOverlayButtonStyle())
 
             Divider()
                 .opacity(0.28)
@@ -201,7 +225,7 @@ private struct OverlayRootView: View {
                                 .font(.system(size: 9, weight: .semibold))
                                 .padding(.horizontal, 2)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PrefillOverlayButtonStyle())
 
                         Text("\(model.index + 1)/\(model.suggestions.count)")
                             .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
@@ -212,7 +236,7 @@ private struct OverlayRootView: View {
                                 .font(.system(size: 9, weight: .semibold))
                                 .padding(.horizontal, 2)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PrefillOverlayButtonStyle())
                     }
                     .foregroundStyle(.secondary)
                 }
@@ -235,7 +259,7 @@ private struct OverlayRootView: View {
                         .padding(.horizontal, 4)
                         .padding(.vertical, 2)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PrefillOverlayButtonStyle())
             }
             .padding(.horizontal, 12)
             .frame(height: 29)
@@ -253,10 +277,10 @@ private struct OverlayRootView: View {
                     HStack(alignment: .top, spacing: 8) {
                         Text("\(idx + 1)")
                             .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .foregroundStyle(selected ? Color.white : Color.secondary)
+                            .foregroundStyle(selected ? Color(nsColor: .selectedControlTextColor) : Color.secondary)
                             .frame(width: 17, height: 17)
                             .background(
-                                Circle().fill(selected ? Color.accentColor : Color.primary.opacity(0.08))
+                                Circle().fill(selected ? Color(nsColor: .selectedControlColor) : Color.primary.opacity(0.08))
                             )
                             .padding(.top, 1)
 
@@ -275,7 +299,7 @@ private struct OverlayRootView: View {
                             .fill(selected ? Color.accentColor.opacity(0.14) : Color.clear)
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PrefillOverlayButtonStyle())
             }
 
             Divider()

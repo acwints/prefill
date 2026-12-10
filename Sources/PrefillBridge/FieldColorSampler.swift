@@ -16,16 +16,19 @@ public struct SampledFieldColor: Equatable, Sendable {
     }
 
     public var relativeLuminance: Double {
-        0.2126 * red + 0.7152 * green + 0.0722 * blue
+        func linear(_ channel: Double) -> Double {
+            channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
     }
 
     public var isLight: Bool {
-        relativeLuminance > 0.5
+        relativeLuminance >= sqrt(0.05 * 1.05) - 0.05
     }
 
-    /// Muted monochrome gray value (0..1) that reads like native placeholder/ghost text against this background.
+    /// Picks the higher-contrast monochrome foreground. Black or white always reaches 4.5:1.
     public var ghostTextWhite: Double {
-        isLight ? 0.42 : 0.62
+        isLight ? 0 : 1
     }
 }
 
@@ -86,7 +89,7 @@ public enum FieldColorSampler {
         guard w > 0, h > 0 else { return nil }
 
         var rgba = [UInt8](repeating: 0, count: w * h * 4)
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
         let ok: Bool = rgba.withUnsafeMutableBytes { ptr in
             guard let ctx = CGContext(
