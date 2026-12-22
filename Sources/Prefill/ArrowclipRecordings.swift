@@ -1,11 +1,11 @@
 import AppKit
 import Foundation
 
-/// Recordings made by the companion app Chalk. Chalk writes each one to
-/// `~/Library/Application Support/Chalk/Recordings/<yyyyMMdd-HHmmss>/` (`recording.mp4`, `transcript.txt`,
+/// Recordings made by the companion app Arrowclip. Arrowclip writes each one to
+/// `~/Library/Application Support/Arrowclip/Recordings/<yyyyMMdd-HHmmss>/` (`recording.mp4`, `transcript.txt`,
 /// `contact-sheet.jpg`, `recording.json`) and copies the `recording.mp4` file URL to the clipboard.
-/// Everything here is a no-op when Chalk is not installed.
-enum ChalkRecordings {
+/// Everything here is a no-op when Arrowclip is not installed.
+enum ArrowclipRecordings {
     struct Metadata: Decodable {
         var createdAt: Date
         var durationSeconds: Double
@@ -17,7 +17,7 @@ enum ChalkRecordings {
 
     static var directory: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Chalk/Recordings", isDirectory: true)
+            .appendingPathComponent("Library/Application Support/Arrowclip/Recordings", isDirectory: true)
     }
 
     /// Recording folder names currently on disk.
@@ -26,7 +26,7 @@ enum ChalkRecordings {
         return entries.filter { !$0.hasPrefix(".") }.sorted()
     }
 
-    /// Metadata for one recording folder, or nil until Chalk has finished writing `recording.json`.
+    /// Metadata for one recording folder, or nil until Arrowclip has finished writing `recording.json`.
     static func metadata(folder: String) -> Metadata? {
         let url = directory.appendingPathComponent(folder).appendingPathComponent("recording.json")
         guard let data = try? Data(contentsOf: url) else { return nil }
@@ -45,7 +45,7 @@ enum ChalkRecordings {
             : "Recorded \(dur) video of \(source): \"\(transcript)\""
     }
 
-    /// True when the clipboard holds a file inside Chalk's Recordings folder.
+    /// True when the clipboard holds a file inside Arrowclip's Recordings folder.
     static func pasteboardHoldsRecording(_ pb: NSPasteboard = .general) -> Bool {
         guard let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
               !urls.isEmpty else { return false }

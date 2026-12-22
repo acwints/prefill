@@ -60,7 +60,7 @@ final class StreamWatcher: NSObject {
     private var lastThumbnail: LumaThumbnail?
     private var sceneCheckInFlight = false
     private var seenScrawlBundles = Set<String>()
-    private var seenChalkRecordings = Set<String>()
+    private var seenArrowclipRecordings = Set<String>()
     private let work = DispatchQueue(label: "prefill.stream", qos: .utility)
 
     override init() {
@@ -85,7 +85,7 @@ final class StreamWatcher: NSObject {
         guard !running else { return }
         running = true
         seedExistingScrawlBundles()
-        seenChalkRecordings.formUnion(ChalkRecordings.folderNames())
+        seenArrowclipRecordings.formUnion(ArrowclipRecordings.folderNames())
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
             selector: #selector(appDidActivate(_:)),
@@ -110,23 +110,23 @@ final class StreamWatcher: NSObject {
         return buffer.renderForPrompt(maxChars: maxChars)
     }
 
-    /// Adds Chalk recordings made since the last check to the rolling stream. Called on a timer and
+    /// Adds Arrowclip recordings made since the last check to the rolling stream. Called on a timer and
     /// right away when a recording is pasted.
-    func ingestChalkRecordings() {
+    func ingestArrowclipRecordings() {
         guard onAir else { return }
-        for folder in ChalkRecordings.folderNames() where !seenChalkRecordings.contains(folder) {
-            guard let meta = ChalkRecordings.metadata(folder: folder) else { continue }
-            seenChalkRecordings.insert(folder)
+        for folder in ArrowclipRecordings.folderNames() where !seenArrowclipRecordings.contains(folder) {
+            guard let meta = ArrowclipRecordings.metadata(folder: folder) else { continue }
+            seenArrowclipRecordings.insert(folder)
             let event = StreamEvent(
                 kind: .recording,
-                app: meta.sourceApp.isEmpty ? "Chalk" : meta.sourceApp,
+                app: meta.sourceApp.isEmpty ? "Arrowclip" : meta.sourceApp,
                 bundleID: meta.sourceBundleID,
                 windowTitle: meta.sourceWindowTitle,
-                text: ChalkRecordings.summary(meta)
+                text: ArrowclipRecordings.summary(meta)
             )
             if buffer.append(event) {
                 persistSnapshot()
-                Log.write("stream: ingested Chalk recording \(folder)")
+                Log.write("stream: ingested Arrowclip recording \(folder)")
             }
         }
     }
@@ -147,7 +147,7 @@ final class StreamWatcher: NSObject {
             let t = Timer.scheduledTimer(withTimeInterval: 10.0, repeats: true) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     self?.pollScrawlCaptures()
-                    self?.ingestChalkRecordings()
+                    self?.ingestArrowclipRecordings()
                 }
             }
             t.tolerance = 2.0

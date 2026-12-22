@@ -21,6 +21,6 @@ Canonical domain and architecture vocabulary for Prefill. Use these terms consis
 - **Privacy Scene:** Any password manager, `excludedApps` bundle ID, Incognito/Private window, or sensitive field (`FieldClassifier.isSensitiveFieldLabel`) automatically blacked out before touching the stream, pre-warm cache, or cloud models.
 - **Singleflight Pre-Warm (`PrewarmCache`):** Speculative background cache keyed by `(bundleID, windowTitle, fieldKey)` (or `vision:<imageHash>`) that both serves instant `~0ms` hits and lets a user click join an already in-flight request via `awaitInFlight`.
 - **Hover Proximity (`HoverProximity`):** Pure geometry detector checking whether the cursor has entered a 56pt halo around a visible empty `DiscoveredField` to trigger speculation 300–600ms before `mouseDown`.
-- **Chalk recording (`ChalkRecordings`):** A screen recording made in the companion app Chalk. Prefill adds each one's transcript to the stream, and lets `⌘V` of a recording attach the video untouched.
+- **Arrowclip recording (`ArrowclipRecordings`):** A screen recording made in the companion app Arrowclip. Prefill adds each one's transcript to the stream, and lets `⌘V` of a recording attach the video untouched.
 - **Writer Codec (`WriterCodec`):** Pure `PrefillBridge` module owning prompt assembly, Anthropic/OpenAI/OpenRouter multimodal request payloads, prompt caching, and response parsing.
 - **Brain (`Brain`):** Local Obsidian-compatible markdown folder (`~/.prefill/brain/`) consolidated periodically from non-sensitive user observations.

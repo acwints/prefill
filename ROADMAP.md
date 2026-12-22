@@ -48,7 +48,7 @@ Mac (local, privacy-filtered)                         Cloud (opt-in, tiered)
 
 ### Phase 4 — Multimodal Vision Paste (Shipped)
 - **`⌘V` Image Paste Trigger:** Pasting any screenshot (`⌘⇧⌃4`, CleanShot, Scrawl) into an empty composer delivers Vision-powered suggestions right alongside the attached image.
-- **Recording moved to Chalk:** screen recording, drawing, captions and the webcam bubble now live in the companion app Chalk. Prefill ingests Chalk recordings from `~/Library/Application Support/Chalk/Recordings/` into the stream (`ChalkRecordings`).
+- **Recording moved to Arrowclip:** screen recording, drawing, captions and the webcam bubble now live in the companion app Arrowclip. Prefill ingests Arrowclip recordings from `~/Library/Application Support/Arrowclip/Recordings/` into the stream (`ArrowclipRecordings`).
 
 ### Next (Phase 5)
 - **SSE streaming for Suggestion #1** (paint the first ghost option at TTFT while #2/#3 stream in silently).

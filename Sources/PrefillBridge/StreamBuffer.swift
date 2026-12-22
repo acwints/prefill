@@ -7,7 +7,7 @@ public enum StreamEventKind: String, Codable, Equatable, Sendable {
     case screenChange
     case speech
     case scrawlCapture
-    /// A screen recording made in the companion app Chalk.
+    /// A screen recording made in the companion app Arrowclip.
     case recording
 }
 

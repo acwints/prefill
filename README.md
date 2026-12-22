@@ -28,7 +28,7 @@ Suggestions appear as ghost text in the field. `⇥` shows the next suggestion, 
 
 Prefill also keeps a folder of markdown notes about you (Obsidian-compatible) that it updates from what you type, and a menu bar chat that can see your recent activity.
 
-Screen recording lives in the companion app [Chalk](https://github.com/acwints/chalk). Prefill reads Chalk's recordings, so their transcripts become context for suggestions.
+Screen recording lives in the companion app [Arrowclip](https://github.com/acwints/arrowclip). Prefill reads Arrowclip's recordings, so their transcripts become context for suggestions.
 
 ## Requirements
 
@@ -107,7 +107,7 @@ Prefill sees what you type and what is on screen, so it is worth knowing exactly
 
 **Never read or sent:** password fields, one-time-code fields, password managers, private and incognito browser windows, and any app in `excludedApps`.
 
-**Stays on your Mac:** everything in `~/.prefill`, and microphone audio (transcribed with on-device speech recognition). Transcripts of Chalk recordings become part of the activity summary above.
+**Stays on your Mac:** everything in `~/.prefill`, and microphone audio (transcribed with on-device speech recognition). Transcripts of Arrowclip recordings become part of the activity summary above.
 
 **Pausing:** **Pause Prefill** stops the keyboard tap, focus tracking, the activity stream, the microphone and learning until you resume.
 

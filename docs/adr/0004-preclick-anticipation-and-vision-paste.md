@@ -1,6 +1,6 @@
 # ADR-0004: Pre-Click Anticipation and Draw-on-Screen Vision Paste
 
-> **Partly superseded (2026-11-30):** the Draw & Capture overlay moved out of Prefill into the companion app Chalk. Pre-click anticipation and screenshot Vision paste still apply.
+> **Partly superseded (2026-11-30):** the Draw & Capture overlay moved out of Prefill into the companion app Arrowclip. Pre-click anticipation and screenshot Vision paste still apply.
 
 - **Status:** Accepted
 - **Date:** 2026-11-23

@@ -260,11 +260,11 @@ final class Controller {
             }
         }
 
-        // ⌘V of a Chalk recording or a screenshot: let the paste through.
+        // ⌘V of an Arrowclip recording or a screenshot: let the paste through.
         if code == 9, flags.contains(.maskCommand), !flags.contains(.maskAlternate), !flags.contains(.maskControl) {
-            if ChalkRecordings.pasteboardHoldsRecording() {
+            if ArrowclipRecordings.pasteboardHoldsRecording() {
                 send(.pasteIntercepted)
-                stream.ingestChalkRecordings()
+                stream.ingestArrowclipRecordings()
                 return false
             }
             if Self.pasteboardHasImageOnly() {
