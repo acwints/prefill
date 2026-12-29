@@ -42,5 +42,6 @@ let package = Package(
             ],
             path: "Tests/PrefillBridgeTests"
         ),
+        .testTarget(name: "PrefillTests", dependencies: ["Prefill"], path: "Tests/PrefillTests"),
     ]
 )

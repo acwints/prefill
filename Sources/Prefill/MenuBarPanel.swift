@@ -47,8 +47,8 @@ struct MenuBarPanel: View {
                 SettingsRootView(onApply: onApply, onPermissions: onPermissions)
                     .opacity(tab == 2 ? 1 : 0)
                     .allowsHitTesting(tab == 2)
-                    .disabled(chat.tab != 2)
-                    .accessibilityHidden(chat.tab != 2)
+                    .disabled(tab != 2)
+                    .accessibilityHidden(tab != 2)
             }
             .frame(height: 440)
 
