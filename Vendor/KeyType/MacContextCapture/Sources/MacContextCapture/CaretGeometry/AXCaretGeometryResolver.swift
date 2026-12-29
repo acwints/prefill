@@ -456,16 +456,24 @@ public struct AXCaretGeometryResolver {
         let prefix = nsText.substring(to: safeLocation)
         let logicalLines = prefix.components(separatedBy: .newlines)
         let width = max(1, availableWidth)
+        let style = WrappedLineLayoutCache.Style(
+            font: font,
+            availableWidth: width,
+            widthBias: widthBias,
+            widthPointOffsetBias: widthPointOffsetBias
+        )
 
         var visualLineBase = 0
         for (index, line) in logicalLines.enumerated() {
-            let wrapped = estimatedWrappedLineLayout(
-                for: line,
-                availableWidth: width,
-                font: font,
-                widthBias: widthBias,
-                widthPointOffsetBias: widthPointOffsetBias
-            )
+            let wrapped = WrappedLineLayoutCache.shared.layout(for: line, style: style) {
+                estimatedWrappedLineLayout(
+                    for: line,
+                    availableWidth: width,
+                    font: font,
+                    widthBias: widthBias,
+                    widthPointOffsetBias: widthPointOffsetBias
+                )
+            }
             if index == logicalLines.count - 1 {
                 let xOffset = Self.currentLineXOffset(
                     for: line,

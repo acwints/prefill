@@ -412,6 +412,18 @@ public struct FocusedFieldReader {
             return current
         }
 
+        // Measuring the text is slow in long documents, so first rule out the carets that no
+        // repair below could apply to.
+        let looksLikeContainer = AXCaretGeometryResolver.rectLooksLikeTextContainer(
+            rect,
+            anchor: fieldRect
+        )
+        let trailingEdgeTolerance = max(8, min(24, fieldRect.width * 0.03))
+        let nearTrailingEdge = rect.maxX >= fieldRect.maxX - trailingEdgeTolerance
+        guard looksLikeContainer || nearTrailingEdge || repairLineMismatchedCaret else {
+            return current
+        }
+
         let caretLocation = (beforeCursor as NSString).length
         let selection = NSRange(location: caretLocation, length: 0)
         let estimatedLayout = AXCaretGeometryResolver.estimatedSoftWrappedCaretLayout(
@@ -432,13 +444,8 @@ public struct FocusedFieldReader {
             paragraphBreakSpacingLineHeightMultiplier: repairLineMismatchedCaret ? 1.5 : 0
         )
 
-        let looksLikeContainer = AXCaretGeometryResolver.rectLooksLikeTextContainer(
-            rect,
-            anchor: fieldRect
-        )
-        let trailingEdgeTolerance = max(8, min(24, fieldRect.width * 0.03))
         let estimatedAwayFromTrailingEdge = estimatedRect.minX < fieldRect.maxX - max(48, fieldRect.width * 0.10)
-        let stuckAtTrailingEdge = rect.maxX >= fieldRect.maxX - trailingEdgeTolerance
+        let stuckAtTrailingEdge = nearTrailingEdge
             && estimatedAwayFromTrailingEdge
         let verticalTolerance = max(10, estimatedRect.height * 0.75)
         let verticallyCompatible = abs(rect.midY - estimatedRect.midY) <= verticalTolerance
