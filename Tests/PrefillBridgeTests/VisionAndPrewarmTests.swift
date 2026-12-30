@@ -33,6 +33,15 @@ final class VisionAndPrewarmTests: XCTestCase {
         XCTAssertEqual(cache.lookup(key: key)?.suggestions, ["Ship it!", "Let's test this next."])
     }
 
+    func testDraftFinishedAfterTheUserRepliedIsDropped() {
+        let cache = PrewarmCache(ttl: 60, maxEntries: 12, maxSpeculationsPerMinute: 10)
+        let key = PrewarmKey(bundleID: "com.apple.MobileSMS", windowTitle: "Grace", fieldKey: "reply")
+        XCTAssertTrue(cache.beginInFlight(key: key, screenText: "Lunch?"))
+        cache.invalidateWindow(bundleID: key.bundleID, windowTitle: key.windowTitle)
+        cache.completeInFlight(key: key, suggestions: ["Sure!"], source: "prewarm", screenText: "Lunch?")
+        XCTAssertNil(cache.lookupFirst(keys: [key]))
+    }
+
     func testSpeculationBudgetCapsRequestsPerMinute() {
         let cache = PrewarmCache(ttl: 60, maxEntries: 12, maxSpeculationsPerMinute: 3)
         let t0 = Date(timeIntervalSince1970: 3_000_000)

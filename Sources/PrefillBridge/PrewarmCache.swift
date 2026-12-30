@@ -347,7 +347,8 @@ public final class PrewarmCache: @unchecked Sendable {
         var entry: PrewarmEntry?
         lock.lock()
         pruneLocked(now: now)
-        if let suggestions, !suggestions.isEmpty {
+        // No slot means the window was invalidated meanwhile, for example because the user already replied.
+        if inFlight[key] != nil, let suggestions, !suggestions.isEmpty {
             let created = PrewarmEntry(
                 suggestions: suggestions,
                 source: source,
