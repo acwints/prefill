@@ -448,6 +448,9 @@ private struct OnboardingView: View {
         }
         .padding(20)
         .frame(width: 500, height: 470)
+        .onChange(of: contactsGranted) { _, granted in
+            if granted { Profile.ensure() }
+        }
         .onReceive(timer) { _ in
             axTrusted = AXIsProcessTrusted()
             screenGranted = CGPreflightScreenCaptureAccess()

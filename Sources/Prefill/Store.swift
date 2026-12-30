@@ -46,9 +46,12 @@ enum Log {
 // MARK: - Profile
 
 enum Profile {
-    /// Creates brain/me.md from the macOS "Me" contact card the first time.
+    static let blank = ["First name:", "Last name:", "Email:", "Phone:", "Address:", "Company:", "Job title:"]
+        .joined(separator: "\n") + "\n"
+
+    /// Creates brain/me.md from the macOS "Me" contact card, or fills it in later if it is still the blank form.
     static func ensure() {
-        guard !FileManager.default.fileExists(atPath: Brain.me.path) else { return }
+        guard isUnfilled(Brain.me) else { return }
         let store = CNContactStore()
         store.requestAccess(for: .contacts) { granted, _ in
             var lines: [String] = []
@@ -70,11 +73,20 @@ enum Profile {
                 if !me.jobTitle.isEmpty { lines.append("Job title: \(me.jobTitle)") }
                 if let b = me.birthday, let y = b.year, let m = b.month, let d = b.day { lines.append("Birthday: \(y)-\(m)-\(d)") }
                 for u in me.urlAddresses { lines.append("Website: \(u.value)") }
-            } else {
-                lines = ["First name:", "Last name:", "Email:", "Phone:", "Address:", "Company:", "Job title:"]
             }
-            try? (lines.joined(separator: "\n") + "\n").write(to: Brain.me, atomically: true, encoding: .utf8)
+            fill(Brain.me, with: lines.isEmpty ? blank : lines.joined(separator: "\n") + "\n")
         }
+    }
+
+    /// Checks again before writing, because the person may have typed while macOS was asking for access.
+    static func fill(_ file: URL, with text: String) {
+        guard isUnfilled(file), text != (try? String(contentsOf: file, encoding: .utf8)) else { return }
+        try? text.write(to: file, atomically: true, encoding: .utf8)
+    }
+
+    private static func isUnfilled(_ file: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: file.path) else { return true }
+        return (try? String(contentsOf: file, encoding: .utf8)) == blank
     }
 
     private static func label(_ l: String?) -> String {
