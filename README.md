@@ -40,14 +40,7 @@ Screen recording lives in the companion app [Arrowclip](https://github.com/acwin
 
 1. Download `Prefill-<version>.zip` from [Releases](https://github.com/acwints/prefill/releases) and double-click it to unzip.
 2. Drag `Prefill.app` into your `Applications` folder.
-3. Release builds are not notarized by Apple, so macOS blocks the first launch. Run this once in Terminal:
-
-   ```sh
-   xattr -dr com.apple.quarantine /Applications/Prefill.app
-   ```
-
-   Or open Prefill, dismiss the warning, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
-4. Open Prefill. It has no Dock icon; look for the **P** icon in the menu bar.
+3. Open Prefill. It has no Dock icon; look for the **P** icon in the menu bar.
 
 ### First run
 
@@ -60,7 +53,7 @@ To start Prefill when you log in, choose **Open at Login** from its menu.
 
 ### Update
 
-Quit Prefill, replace `Prefill.app` in `Applications` with the new version, and run the `xattr` command again. macOS may ask for Accessibility again because release builds are not signed with an Apple Developer ID; if so, remove Prefill from the Accessibility list and add it back.
+Quit Prefill, replace `Prefill.app` in `Applications` with the new version. When updating from 0.1.3 or earlier, macOS asks for Accessibility once more; remove Prefill from the Accessibility list and add it back.
 
 ### Uninstall
 
@@ -157,7 +150,7 @@ swift test                 # unit tests and the evals/corpus.json safety and rou
 scripts/release.sh 0.2.0   # dist/Prefill-0.2.0.zip; see the script for Developer ID signing and notarization
 ```
 
-Pushing a tag such as `v0.2.0` runs the release workflow, which tests, packages and publishes the zip as a GitHub release.
+Releases are signed and notarized on a Mac that holds the Developer ID certificate, then published with `gh release create`.
 
 ## Contributing
 
