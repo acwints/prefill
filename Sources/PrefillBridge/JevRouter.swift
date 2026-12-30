@@ -522,6 +522,11 @@ public enum JevRouter {
         return .delegateToWriter(route: "prose")
     }
 
+    /// Tells an address from a social handle such as "@name".
+    private static func isEmailAddress(_ value: String) -> Bool {
+        value.range(of: #"^[^\s@]+@[^\s@]+\.[^\s@]+$"#, options: .regularExpression) != nil
+    }
+
     private static func matchProfileSlot(_ slot: String, input: JevInput, limit: Int) -> [String] {
         let fieldHint = (Array(input.descriptors.values) + [input.windowTitle]).joined(separator: " ").lowercased()
         let prefersWork = fieldHint.contains("work") || fieldHint.contains("company") || fieldHint.contains("business") || fieldHint.contains("organization")
@@ -537,7 +542,7 @@ public enum JevRouter {
             case "full_name":
                 priority = (lbl == "full name" || lbl == "name") ? 10 : nil
             case "email":
-                guard lbl.contains("email") || lbl.contains("e-mail") || candidate.value.contains("@") else { return nil }
+                guard lbl.contains("email") || lbl.contains("e-mail") || isEmailAddress(candidate.value) else { return nil }
                 if prefersWork && (lbl.contains("work") || lbl.contains("current")) {
                     priority = 20
                 } else if lbl.contains("current") {

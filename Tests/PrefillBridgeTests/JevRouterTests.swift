@@ -223,6 +223,7 @@ final class JevRouterTests: XCTestCase {
             descriptors: ["label": "Work email"],
             profileCandidates: [
                 ProfileCandidate(label: "Full name", value: "Grace Hopper"),
+                ProfileCandidate(label: "Twitter", value: "@grace"),
                 ProfileCandidate(label: "Email (home)", value: "grace@home.com"),
                 ProfileCandidate(label: "Email (work, current)", value: "grace@work.com"),
             ]
