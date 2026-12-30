@@ -49,6 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         updateStatusIcon(enabled: true, onAir: cfg.liveStream, hasWarning: false)
 
         let menu = NSMenu()
+        // Otherwise AppKit turns every item with an action back on when the menu opens.
+        menu.autoenablesItems = false
+        statusLine.isEnabled = false
         statusLine.isHidden = true
         menu.addItem(statusLine)
         let pauseMenu = NSMenu()
