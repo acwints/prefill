@@ -45,6 +45,7 @@ final class SettingsWindowController {
 
 struct SettingsRootView: View {
     @State private var config: Config = SettingsStore.shared.current
+    @State private var stored: Config = SettingsStore.shared.current
     @State private var savedBanner = false
     @State private var telemetry = TelemetrySummary.compute(from: TelemetryStore.recent())
     let onApply: (Config) -> Void
@@ -69,8 +70,17 @@ struct SettingsRootView: View {
             saveFooter.padding(12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onReceive(NotificationCenter.default.publisher(for: SettingsStore.didChange)) { _ in
+            // Takes over switches changed from the menu so Save does not undo them. Other unsaved edits stay.
+            let latest = SettingsStore.shared.current
+            if latest.learn != stored.learn { config.learn = latest.learn }
+            if latest.studioMic != stored.studioMic { config.studioMic = latest.studioMic }
+            if latest.liveStream != stored.liveStream { config.liveStream = latest.liveStream }
+            stored = latest
+        }
         .onAppear {
             config = SettingsStore.shared.current
+            stored = config
             telemetry = TelemetrySummary.compute(from: TelemetryStore.recent())
         }
     }
@@ -390,7 +400,12 @@ private struct OnboardingView: View {
                     granted: contactsGranted,
                     actionTitle: "Allow Contacts"
                 ) {
-                    CNContactStore().requestAccess(for: .contacts) { _, _ in }
+                    // macOS asks only once; after a refusal the switch is in System Settings.
+                    if CNContactStore.authorizationStatus(for: .contacts) == .notDetermined {
+                        CNContactStore().requestAccess(for: .contacts) { _, _ in }
+                    } else if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts") {
+                        NSWorkspace.shared.open(u)
+                    }
                 }
 
                 permissionRow(
@@ -411,7 +426,11 @@ private struct OnboardingView: View {
                     granted: micGranted,
                     actionTitle: "Allow Mic"
                 ) {
-                    AVCaptureDevice.requestAccess(for: .audio) { _ in }
+                    if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+                        AVCaptureDevice.requestAccess(for: .audio) { _ in }
+                    } else if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
+                        NSWorkspace.shared.open(u)
+                    }
                 }
             }
 
