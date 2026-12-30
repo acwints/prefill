@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 @preconcurrency import ApplicationServices
 import AutocompleteCore
 import MacContextCapture
@@ -224,7 +225,14 @@ final class Controller {
             status = "Accessibility event tap unavailable — toggle Prefill in Privacy & Security → Accessibility"
             return
         }
-        if status.hasPrefix("Grant") || status.hasPrefix("Accessibility") { status = "" }
+        if status.hasPrefix("Grant Accessibility") || status.hasPrefix("Accessibility") { status = "" }
+        guard status == StudioAudio.micDenied else { return }
+        if !config.studioMic || !config.liveStream {
+            status = ""
+        } else if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
+            status = ""
+            stream.syncStudioAudio()
+        }
     }
 
     // MARK: Keys
@@ -681,7 +689,7 @@ final class Controller {
                 guard let self, self.session.isCurrent(gen), let anchor, !partial.suggestions.isEmpty else { return }
                 if !presentedStreamed {
                     presentedStreamed = true
-                    self.status = ""
+                    self.clearSuggestionStatus()
                     self.presentOutcome(partial, ctx: ctx, anchorCocoa: anchor)
                 } else if self.overlay.isVisible {
                     self.overlay.updateSuggestions(partial.suggestions)
@@ -704,10 +712,15 @@ final class Controller {
         }
     }
 
+    /// A working suggestion says nothing about the microphone, so that warning stays.
+    private func clearSuggestionStatus() {
+        if status != StudioAudio.micDenied { status = "" }
+    }
+
     private func handleSuggestResult(_ result: Result<SuggestOutcome, SuggestError>, ctx: FieldContext, anchorCocoa: CGRect?) {
         switch result {
         case .success(let outcome):
-            status = ""
+            clearSuggestionStatus()
             if let rect = anchorCocoa, !outcome.suggestions.isEmpty {
                 presentOutcome(outcome, ctx: ctx, anchorCocoa: rect)
             }

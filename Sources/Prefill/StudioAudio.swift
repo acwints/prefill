@@ -7,6 +7,8 @@ import Speech
 /// Runs completely locally on Apple Silicon with zero cloud audio cost.
 @MainActor
 final class StudioAudio {
+    static let micDenied = "Grant Microphone access to Prefill for Studio Mic"
+
     var onTranscript: ((String) -> Void)?
     /// Fired for partial/in-progress phrases so short recordings never miss the last spoken words on stop.
     var onVolatileTranscript: ((String) -> Void)?
@@ -30,7 +32,7 @@ final class StudioAudio {
             guard granted, !Task.isCancelled else {
                 self.isRunning = false
                 if !granted {
-                    self.onStatus?("Grant Microphone access to Prefill for Studio Mic")
+                    self.onStatus?(Self.micDenied)
                     Log.write("studio-mic: microphone permission denied")
                 }
                 return

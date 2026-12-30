@@ -166,7 +166,7 @@ final class StreamWatcher: NSObject {
         studioAudio.stop()
     }
 
-    private func syncStudioAudio() {
+    func syncStudioAudio() {
         if running && onAir && studioMicEnabled {
             studioAudio.start()
         } else {
