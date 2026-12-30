@@ -72,7 +72,8 @@ internal sealed class PrefillApplication : ApplicationContext
 
     private async Task<TargetField?> Read(CancellationToken token)
     {
-        if (!uiAutomation.Wait(0)) return null;
+        // An app that never answered still holds the reader, so wait for it instead of blaming this field.
+        if (!await uiAutomation.WaitAsync(TimeSpan.FromSeconds(3), token)) throw new TimeoutException();
         return await Task.Run(() =>
         {
             try { return TargetField.Read(); }

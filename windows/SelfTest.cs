@@ -18,6 +18,8 @@ internal static class SelfTest
             Check(!target.Matches(target with { Id = "other" }), "a changed field must be rejected");
             Check(!target.Matches(target with { Before = "different" }), "changed content must be rejected");
             Check(Writer.Clean("world", target) == " world", "word boundary");
+            Check(Writer.Clean("Hello world", target) == " world", "repeated whole word");
+            Check(Writer.Clean("Hello there", target with { Before = "Say Hel" }) == "lo there", "half-typed word");
             Check(Writer.Clean("already there", target) is null, "duplicated suffix");
             Check(Writer.Clean("bad\tinput", target) is null, "unsafe control characters");
             var local = new WriterSettings();
