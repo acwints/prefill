@@ -52,6 +52,6 @@ Mac (local, privacy-filtered)                         Cloud (opt-in, tiered)
 
 ### Next (Phase 5)
 - **SSE streaming for Suggestion #1** (paint the first ghost option at TTFT while #2/#3 stream in silently).
-- **Jev-scored Brain retrieval** (`Brain.relevant`) and **Jev memory filter** (`Brain.observe`) to replace keyword matching.
+- **Jev-scored Brain retrieval** (`Brain.promptNotes`) and **Jev memory filter** (`Brain.observe`) to replace keyword matching.
 - Hotkeyed floating **Viewer Chat** panel (talk/type directly to the agent watching your rolling stream without switching windows).
 - Optional **Sparkle auto-updates & Homebrew Cask tap** for public release.

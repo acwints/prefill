@@ -252,7 +252,6 @@ final class Controller {
                 hasModifiers: !mods.isEmpty,
                 mode: config.acceptMode,
                 fieldIsEmpty: fieldIsEmpty,
-                atEndOfLine: lastSnapshot?.context.geometry.isAtEndOfLine ?? true,
                 onBlankTrailingLine: session.newLineArmed && NewLineTrigger.isEligible(
                     before: lastContext?.textBefore ?? "",
                     after: lastContext?.textAfter ?? "",
@@ -397,8 +396,7 @@ final class Controller {
     private func handleImagePaste() {
         guard enabled else { return }
         let frontApp = NSWorkspace.shared.frontmostApplication
-        let isSandboxWindow = frontApp?.processIdentifier == getpid() && (NSApp.keyWindow?.title == "Welcome to Prefill")
-        if frontApp?.processIdentifier == getpid(), !isSandboxWindow { return }
+        if frontApp?.processIdentifier == getpid() { return }
 
         let resolved = reader.focusedSnapshotAndElement()
         guard let liveSnapshot = resolved?.snapshot ?? lastSnapshot else { return }
@@ -454,11 +452,8 @@ final class Controller {
         guard enabled else { return }
         if let front = NSWorkspace.shared.frontmostApplication {
             if front.processIdentifier == getpid() {
-                let isSandboxWindow = front.isActive && (NSApp.keyWindow?.title == "Welcome to Prefill")
-                if !isSandboxWindow {
-                    if lastSnapshot != nil { reset() }
-                    return
-                }
+                if lastSnapshot != nil { reset() }
+                return
             }
             prepareManualAccessibility(front)
             if let snapshot, snapshot.context.target.bundleIdentifier != front.bundleIdentifier {
@@ -539,9 +534,6 @@ final class Controller {
             if let focused = n.raw(kAXFocusedAttribute) as? Bool {
                 if focused { return true }
                 sawExplicitFalse = true
-            } else if let num = n.raw(kAXFocusedAttribute) as? NSNumber {
-                if num.boolValue { return true }
-                sawExplicitFalse = true
             }
             node = n.parent
         }
@@ -598,8 +590,7 @@ final class Controller {
     private func fetch() {
         guard enabled, session.mayFetch else { return }
         let frontApp = NSWorkspace.shared.frontmostApplication
-        let isSandboxWindow = frontApp?.processIdentifier == getpid() && (NSApp.keyWindow?.title == "Welcome to Prefill")
-        if frontApp?.processIdentifier == getpid(), !isSandboxWindow { return }
+        if frontApp?.processIdentifier == getpid() { return }
 
         let resolved = reader.focusedSnapshotAndElement()
         if session.newLineArmed && resolved == nil { return }
@@ -759,20 +750,15 @@ final class Controller {
         )))
         let fieldIsEmpty = ctx.textBefore.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let latency = LatencyLabel.text(source: outcome.source, latencyMs: outcome.latencyMs)
-        let hint = KeybindingPolicy.hintText(mode: config.acceptMode, fieldIsEmpty: fieldIsEmpty)
+        let hint = KeybindingPolicy.hintText(mode: config.acceptMode)
 
         let useTakeover = config.presentationMode == .ghost
             && ctx.textAfter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if useTakeover {
             let containerRect = ctx.containerCocoaRect ?? ctx.fieldCocoaRect ?? anchorCocoa
             let colorCacheKey = "\(ctx.bundleID)|\(ctx.windowTitle)"
-            let resolvedColor: SampledFieldColor? = {
-                if let existing = ctx.sampledBackground { return existing }
-                if let cached = sampledColorCache[colorCacheKey], Date().timeIntervalSince(cached.ts) < 30 {
-                    return cached.color
-                }
-                return nil
-            }()
+            let resolvedColor = ctx.sampledBackground
+                ?? sampledColorCache[colorCacheKey].flatMap { Date().timeIntervalSince($0.ts) < 30 ? $0.color : nil }
 
             // Pre-sample exact field RGB (~12-18ms) before fading in so the takeover container matches
             // the host app's light/dark theme seamlessly from frame 1 (zero flash).

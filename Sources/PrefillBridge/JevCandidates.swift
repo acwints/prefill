@@ -13,12 +13,10 @@ public struct ProfileCandidate: Equatable, Sendable {
 public struct URLCandidate: Equatable, Sendable {
     public var value: String
     public var display: String
-    public var score: Int
 
-    public init(value: String, display: String? = nil, score: Int = 0) {
+    public init(value: String, display: String? = nil) {
         self.value = value
         self.display = display ?? value
-        self.score = score
     }
 }
 

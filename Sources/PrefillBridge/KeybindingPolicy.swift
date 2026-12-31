@@ -7,14 +7,6 @@ public enum AcceptMode: String, Codable, CaseIterable, Sendable {
     case tabAccept
     /// Legacy alias: Tab cycles, Space accepts while popover is visible.
     case spaceAlways
-
-    public var displayName: String {
-        switch self {
-        case .smart: return "Space to Accept (⇥ cycle · ␣ accept)"
-        case .tabAccept: return "Tab to Accept (↓↑ cycle · ⇥ accept)"
-        case .spaceAlways: return "Space Always (⇥ cycle · ␣ accept)"
-        }
-    }
 }
 
 public enum KeyAction: Equatable, Sendable {
@@ -32,7 +24,6 @@ public enum KeybindingPolicy {
     public static let keySpace: Int64 = 49
     public static let keyEscape: Int64 = 53
     public static let keyEnter: Int64 = 76
-    public static let keyLeftArrow: Int64 = 123
     public static let keyRightArrow: Int64 = 124
     public static let keyDownArrow: Int64 = 125
     public static let keyUpArrow: Int64 = 126
@@ -43,7 +34,6 @@ public enum KeybindingPolicy {
         hasModifiers: Bool,
         mode: AcceptMode,
         fieldIsEmpty: Bool,
-        atEndOfLine: Bool,
         onBlankTrailingLine: Bool = false
     ) -> KeyAction {
         guard !hasModifiers else { return .passThrough }
@@ -57,7 +47,7 @@ public enum KeybindingPolicy {
         }
 
         switch mode {
-        case .smart:
+        case .smart, .spaceAlways:
             switch keyCode {
             case keyTab:
                 return shift ? .prev : .next
@@ -66,7 +56,7 @@ public enum KeybindingPolicy {
             case keyUpArrow:
                 return .prev
             case keySpace:
-                return (fieldIsEmpty || onBlankTrailingLine) ? .accept : .passThrough
+                return (mode == .spaceAlways || fieldIsEmpty || onBlankTrailingLine) ? .accept : .passThrough
             default:
                 return .passThrough
             }
@@ -82,31 +72,10 @@ public enum KeybindingPolicy {
             default:
                 return .passThrough
             }
-
-        case .spaceAlways:
-            switch keyCode {
-            case keyTab:
-                return shift ? .prev : .next
-            case keyDownArrow:
-                return .next
-            case keyUpArrow:
-                return .prev
-            case keySpace:
-                return .accept
-            default:
-                return .passThrough
-            }
         }
     }
 
-    public static func hintText(mode: AcceptMode, fieldIsEmpty: Bool) -> String {
-        switch mode {
-        case .smart:
-            return "⇥ next · ␣/↵ accept · esc"
-        case .tabAccept:
-            return "↓↑ next · ⇥/↵ accept · esc"
-        case .spaceAlways:
-            return "⇥ next · ␣/↵ accept · esc"
-        }
+    public static func hintText(mode: AcceptMode) -> String {
+        mode == .tabAccept ? "↓↑ next · ⇥/↵ accept · esc" : "⇥ next · ␣/↵ accept · esc"
     }
 }

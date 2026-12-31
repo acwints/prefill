@@ -5,7 +5,6 @@ import Combine
 import Contacts
 import CoreGraphics
 import PrefillBridge
-import ServiceManagement
 import SwiftUI
 
 // MARK: - Native Settings Window
@@ -13,11 +12,6 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController {
     private var window: NSWindow?
-    private let onConfigChanged: (Config) -> Void
-
-    init(onConfigChanged: @escaping (Config) -> Void) {
-        self.onConfigChanged = onConfigChanged
-    }
 
     func show() {
         if let window {
@@ -25,7 +19,7 @@ final class SettingsWindowController {
             NSApp.activate(ignoringOtherApps: true)
             return
         }
-        let view = SettingsRootView(onApply: onConfigChanged)
+        let view = SettingsRootView()
         let hosting = NSHostingView(rootView: view)
         let w = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 380, height: 520),
@@ -48,7 +42,6 @@ struct SettingsRootView: View {
     @State private var stored: Config = SettingsStore.shared.current
     @State private var savedBanner = false
     @State private var telemetry = TelemetrySummary.compute(from: TelemetryStore.recent())
-    let onApply: (Config) -> Void
     var onPermissions: (() -> Void)? = nil
 
     var body: some View {
@@ -319,7 +312,6 @@ struct SettingsRootView: View {
             Button(savedBanner ? "Saved" : "Save") {
                 config.excludedApps = SettingsStore.shared.current.excludedApps
                 SettingsStore.shared.save(config)
-                onApply(config)
                 savedBanner = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { savedBanner = false }
             }

@@ -92,7 +92,7 @@ struct Suggester: Sendable {
                 if mode == .interactive {
                     Log.write("jev error \(endpoint.providerName) \(ctx.bundleID): \(error) (falling back to writer)")
                 }
-                step = SuggestionRouting.afterJevFailure(mode: mode)
+                step = .writer(route: nil)
             }
         }
         if Task.isCancelled { return nil }
@@ -102,13 +102,8 @@ struct Suggester: Sendable {
             return nil
         case .instant(let suggestions, let route):
             let filtered = PrefillCompatibility.filterSuggestions(suggestions, context: ctx.rawContext, isSingleLine: ctx.isSingleLine)
-            switch mode {
-            case .interactive:
-                return .success(SuggestOutcome(suggestions: filtered, source: "jev", route: route, latencyMs: jevMs))
-            case .prewarm:
-                guard !filtered.isEmpty else { return nil }
-                return .success(SuggestOutcome(suggestions: filtered, source: "prewarm", route: route, latencyMs: jevMs))
-            }
+            if mode == .prewarm, filtered.isEmpty { return nil }
+            return .success(SuggestOutcome(suggestions: filtered, source: mode == .prewarm ? "prewarm" : "jev", route: route, latencyMs: jevMs))
         case .suppress(let reason):
             guard mode == .interactive else { return nil }
             TelemetryStore.record(TelemetryEvent(kind: .suppressed, source: "jev", route: reason, bundleID: ctx.bundleID, latencyMs: jevMs))
@@ -307,8 +302,7 @@ struct Suggester: Sendable {
             browserHistoryTop: history.top,
             browserHistoryTyped: history.typed,
             recentAccepted: mem,
-            attachedImageJPEG: c.attachedImageJPEG,
-            attachedImageNote: c.attachedImageNote
+            attachedImageJPEG: c.attachedImageJPEG
         )
         return WriterCodec.buildUserPrompt(input, count: count)
     }

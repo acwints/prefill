@@ -1,6 +1,5 @@
 import AppKit
 import PrefillBridge
-import QuartzCore
 import SwiftUI
 
 /// Observable state backing Prefill's unified full-element takeover box (and optional floating card mode).
@@ -372,7 +371,6 @@ final class Overlay {
     func setAppControl(_ view: AnyView) { model.appControl = view }
 
     var index: Int { model.index }
-    var current: String? { model.suggestions.indices.contains(model.index) ? model.suggestions[model.index] : nil }
     var frame: CGRect { panel.frame }
 
     init() {

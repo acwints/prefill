@@ -10,7 +10,6 @@ final class MenuBarPanelTests: XCTestCase {
             chat: Chat(stream: StreamWatcher()),
             pause: PauseModel(),
             appControl: AppFieldControl(),
-            onApply: { _ in },
             onPermissions: {}
         )
         let host = NSHostingView(rootView: panel)

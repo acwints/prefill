@@ -51,43 +51,39 @@ final class HillclimbEvalTests: XCTestCase {
     func testSmartKeybindingPolicyPreventsMidSentenceSpaceMisfire() {
         // Empty field: Space and Return accept, Tab cycles.
         XCTAssertEqual(
-            KeybindingPolicy.resolve(keyCode: KeybindingPolicy.keySpace, shift: false, hasModifiers: false, mode: .smart, fieldIsEmpty: true, atEndOfLine: true),
+            KeybindingPolicy.resolve(keyCode: KeybindingPolicy.keySpace, shift: false, hasModifiers: false, mode: .smart, fieldIsEmpty: true),
             .accept
         )
         XCTAssertEqual(
-            KeybindingPolicy.resolve(keyCode: KeybindingPolicy.keyReturn, shift: false, hasModifiers: false, mode: .smart, fieldIsEmpty: true, atEndOfLine: true),
+            KeybindingPolicy.resolve(keyCode: KeybindingPolicy.keyReturn, shift: false, hasModifiers: false, mode: .smart, fieldIsEmpty: true),
             .accept
         )
         XCTAssertEqual(
-            KeybindingPolicy.resolve(keyCode: KeybindingPolicy.keyTab, shift: false, hasModifiers: false, mode: .smart, fieldIsEmpty: true, atEndOfLine: true),
+            KeybindingPolicy.resolve(keyCode: KeybindingPolicy.keyTab, shift: false, hasModifiers: false, mode: .smart, fieldIsEmpty: true),
             .next
         )
 
-        // Non-empty field: Space and Right-Arrow pass through; Return accepts a visible suggestion.
+        // Non-empty field: Space and Right-Arrow pass through.
         XCTAssertEqual(
-            KeybindingPolicy.resolve(keyCode: KeybindingPolicy.keySpace, shift: false, hasModifiers: false, mode: .smart, fieldIsEmpty: false, atEndOfLine: true),
+            KeybindingPolicy.resolve(keyCode: KeybindingPolicy.keySpace, shift: false, hasModifiers: false, mode: .smart, fieldIsEmpty: false),
             .passThrough
         )
         XCTAssertEqual(
-            KeybindingPolicy.resolve(keyCode: KeybindingPolicy.keyReturn, shift: false, hasModifiers: false, mode: .smart, fieldIsEmpty: false, atEndOfLine: true),
-            .accept
-        )
-        XCTAssertEqual(
-            KeybindingPolicy.resolve(keyCode: KeybindingPolicy.keyRightArrow, shift: false, hasModifiers: false, mode: .smart, fieldIsEmpty: false, atEndOfLine: true),
+            KeybindingPolicy.resolve(keyCode: KeybindingPolicy.keyRightArrow, shift: false, hasModifiers: false, mode: .smart, fieldIsEmpty: false),
             .passThrough
         )
         XCTAssertEqual(
-            KeybindingPolicy.resolve(keyCode: KeybindingPolicy.keyRightArrow, shift: false, hasModifiers: false, mode: .smart, fieldIsEmpty: true, atEndOfLine: true),
+            KeybindingPolicy.resolve(keyCode: KeybindingPolicy.keyRightArrow, shift: false, hasModifiers: false, mode: .smart, fieldIsEmpty: true),
             .passThrough
         )
 
         // Tab-accept mode: Tab accepts, Down/Up cycle.
         XCTAssertEqual(
-            KeybindingPolicy.resolve(keyCode: KeybindingPolicy.keyTab, shift: false, hasModifiers: false, mode: .tabAccept, fieldIsEmpty: false, atEndOfLine: true),
+            KeybindingPolicy.resolve(keyCode: KeybindingPolicy.keyTab, shift: false, hasModifiers: false, mode: .tabAccept, fieldIsEmpty: false),
             .accept
         )
         XCTAssertEqual(
-            KeybindingPolicy.resolve(keyCode: KeybindingPolicy.keyDownArrow, shift: false, hasModifiers: false, mode: .tabAccept, fieldIsEmpty: false, atEndOfLine: true),
+            KeybindingPolicy.resolve(keyCode: KeybindingPolicy.keyDownArrow, shift: false, hasModifiers: false, mode: .tabAccept, fieldIsEmpty: false),
             .next
         )
     }
@@ -98,7 +94,7 @@ final class HillclimbEvalTests: XCTestCase {
                 for (shift, modifiers, expected) in [(false, false, KeyAction.accept), (true, false, .passThrough), (false, true, .passThrough)] {
                     XCTAssertEqual(KeybindingPolicy.resolve(
                         keyCode: key, shift: shift, hasModifiers: modifiers, mode: mode,
-                        fieldIsEmpty: false, atEndOfLine: true
+                        fieldIsEmpty: false
                     ), expected)
                 }
             }
@@ -119,7 +115,7 @@ final class HillclimbEvalTests: XCTestCase {
         XCTAssertNil(cache.lookup(key: key, now: t0.addingTimeInterval(65)))
 
         cache.store(key: key, suggestions: ["Yes"], source: "anthropic", screenText: "Ok?", now: t0)
-        cache.invalidate(key: key)
+        cache.invalidateWindow(bundleID: key.bundleID, windowTitle: key.windowTitle)
         XCTAssertNil(cache.lookup(key: key, now: t0))
     }
 
@@ -137,8 +133,6 @@ final class HillclimbEvalTests: XCTestCase {
         let summary = TelemetrySummary.compute(from: events)
         XCTAssertEqual(summary.shown, 4)
         XCTAssertEqual(summary.accepted, 2)
-        XCTAssertEqual(summary.dismissed, 1)
-        XCTAssertEqual(summary.typedOver, 1)
         XCTAssertEqual(summary.acceptRate, 0.5, accuracy: 0.001)
         XCTAssertEqual(summary.p50BySource["jev"], 140)
         XCTAssertEqual(summary.p50BySource["prewarm"], 1)

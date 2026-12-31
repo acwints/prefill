@@ -83,12 +83,8 @@ struct ChatView: View {
     }
 
     @ViewBuilder private func messageActions(_ message: ChatMessage, unread: Bool) -> some View {
-        if message.archivedAt == nil {
-            Button(unread ? "Mark as read" : "Mark as unread") { chat.markRead(message.id, read: unread) }
-            Button("Archive") { chat.archive(message.id) }
-        } else {
-            Button("Move to Inbox") { chat.restore(message.id) }
-        }
+        Button(unread ? "Mark as read" : "Mark as unread") { chat.markRead(message.id, read: unread) }
+        Button("Archive") { chat.archive(message.id) }
         Divider()
         Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(message.text, forType: .string) }
         Button("Delete", role: .destructive) { chat.delete(message.id) }

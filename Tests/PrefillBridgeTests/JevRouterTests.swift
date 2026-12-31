@@ -79,9 +79,9 @@ final class JevRouterTests: XCTestCase {
             role: "AXTextField",
             inBrowserChrome: true,
             urlCandidates: [
-                URLCandidate(value: "facebook.com", score: 500),
-                URLCandidate(value: "github.com", score: 400),
-                URLCandidate(value: "mail.google.com", score: 300),
+                URLCandidate(value: "facebook.com"),
+                URLCandidate(value: "github.com"),
+                URLCandidate(value: "mail.google.com"),
             ]
         )
         let built = JevRouter.buildRequest(input: input, model: "jev-1.13.0")
@@ -239,9 +239,9 @@ final class JevRouterTests: XCTestCase {
             bundleID: "com.google.Chrome",
             inBrowserChrome: true,
             urlCandidates: [
-                URLCandidate(value: "github.com", score: 500),
-                URLCandidate(value: "x.com", score: 400),
-                URLCandidate(value: "linear.app", score: 300),
+                URLCandidate(value: "github.com"),
+                URLCandidate(value: "x.com"),
+                URLCandidate(value: "linear.app"),
             ]
         )
         let urlResp = JevResponse(answers: ["slot": JevAnswer(type: "choice", choice: "url", confidence: 0.96, probabilities: ["url": 0.96])])

@@ -46,23 +46,6 @@ extension AXUIElement {
         return CGRect(origin: pt, size: sz)
     }
 
-    var selectedRange: CFRange? {
-        guard let v = axValue(kAXSelectedTextRangeAttribute) else { return nil }
-        var r = CFRange()
-        return AXValueGetValue(v, .cfRange, &r) ? r : nil
-    }
-
-    func bounds(for range: CFRange) -> CGRect? {
-        var r = range
-        guard let rv = AXValueCreate(.cfRange, &r) else { return nil }
-        var out: CFTypeRef?
-        guard AXUIElementCopyParameterizedAttributeValue(self, kAXBoundsForRangeParameterizedAttribute as CFString, rv, &out) == .success,
-              let out, CFGetTypeID(out) == AXValueGetTypeID() else { return nil }
-        var rect = CGRect.zero
-        AXValueGetValue(out as! AXValue, .cgRect, &rect)
-        return rect.height > 0 ? rect : nil
-    }
-
     /// Batched attribute read; missing attributes come back as nil.
     func multi(_ names: [String]) -> [AnyObject?] {
         var arr: CFArray?
@@ -81,9 +64,4 @@ extension AXUIElement {
         AXUIElementSetAttributeValue(self, name as CFString, value) == .success
     }
 
-    var isTextInput: Bool {
-        guard let role else { return false }
-        if subrole == AXRoles.secure { return false }
-        return AXRoles.textInputs.contains(role)
-    }
 }

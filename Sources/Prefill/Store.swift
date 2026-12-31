@@ -31,15 +31,19 @@ extension JSONEncoder {
     }
 }
 
+/// Adds one line to a log file, creating the file the first time.
+func appendLine(_ data: Data, to file: URL) {
+    let line = data + [0x0A]
+    if let h = try? FileHandle(forWritingTo: file) {
+        h.seekToEndOfFile(); h.write(line); try? h.close()
+    } else {
+        try? line.write(to: file)
+    }
+}
+
 enum Log {
     static func write(_ s: String) {
-        let line = "\(ISO8601DateFormatter().string(from: Date())) \(s)\n"
-        guard let data = line.data(using: .utf8) else { return }
-        if let h = try? FileHandle(forWritingTo: Paths.log) {
-            h.seekToEndOfFile(); h.write(data); try? h.close()
-        } else {
-            try? data.write(to: Paths.log)
-        }
+        appendLine(Data("\(ISO8601DateFormatter().string(from: Date())) \(s)".utf8), to: Paths.log)
     }
 }
 
@@ -106,13 +110,8 @@ struct Accepted: Codable {
 
 enum Memory {
     static func record(_ a: Accepted) {
-        guard var data = try? JSONEncoder().encode(a) else { return }
-        data.append(0x0A)
-        if let h = try? FileHandle(forWritingTo: Paths.accepted) {
-            h.seekToEndOfFile(); h.write(data); try? h.close()
-        } else {
-            try? data.write(to: Paths.accepted)
-        }
+        guard let data = try? JSONEncoder().encode(a) else { return }
+        appendLine(data, to: Paths.accepted)
     }
 
     static func recent(app: String, limit: Int = 15) -> [Accepted] {
@@ -131,13 +130,8 @@ enum TelemetryStore {
         queue.async {
             let enc = JSONEncoder()
             enc.dateEncodingStrategy = .iso8601
-            guard var data = try? enc.encode(event) else { return }
-            data.append(0x0A)
-            if let h = try? FileHandle(forWritingTo: Paths.telemetry) {
-                h.seekToEndOfFile(); h.write(data); try? h.close()
-            } else {
-                try? data.write(to: Paths.telemetry)
-            }
+            guard let data = try? enc.encode(event) else { return }
+            appendLine(data, to: Paths.telemetry)
         }
     }
 
@@ -204,13 +198,13 @@ enum BrowserHistory {
         var urlCandidates: [URLCandidate] = []
         for (domain, score) in rankedHosts.prefix(35) {
             if seenCandidate.insert(domain.lowercased()).inserted {
-                urlCandidates.append(URLCandidate(value: domain, display: "\(domain) (score \(score))", score: score))
+                urlCandidates.append(URLCandidate(value: domain, display: "\(domain) (score \(score))"))
             }
         }
         for url in recentTypedList.prefix(15) {
             let clean = compactURL(url)
             if !clean.isEmpty, seenCandidate.insert(clean.lowercased()).inserted {
-                urlCandidates.append(URLCandidate(value: clean, display: "\(clean) (recently typed)", score: 1))
+                urlCandidates.append(URLCandidate(value: clean, display: "\(clean) (recently typed)"))
             }
         }
 

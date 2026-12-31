@@ -33,8 +33,6 @@ struct FieldContext: @unchecked Sendable {
     var pid: pid_t?
     /// Compact JPEG image attached via clipboard screenshot paste (`⌘V`).
     var attachedImageJPEG: Data? = nil
-    /// Optional spoken or metadata note describing the attached screenshot.
-    var attachedImageNote: String? = nil
     var rawContext: TextFieldContext
 
     var isSingleLine: Bool {
@@ -127,9 +125,6 @@ enum ContextBuilder {
             descriptors: cleanedDescriptors,
             textBefore: rawBefore,
             textAfter: rawAfter,
-            screenBefore: "",
-            screenAfter: "",
-            recentStream: "",
             inBrowserChrome: inBrowserChrome,
             anchorCocoaRect: anchor,
             fieldCocoaRect: base.geometry.fieldRect,

@@ -10,8 +10,6 @@ final class StudioAudio {
     static let micDenied = "Grant Microphone access to Prefill for Studio Mic"
 
     var onTranscript: ((String) -> Void)?
-    /// Fired for partial/in-progress phrases so short recordings never miss the last spoken words on stop.
-    var onVolatileTranscript: ((String) -> Void)?
     var onStatus: ((String?) -> Void)?
     private(set) var isRunning = false
 
@@ -75,26 +73,6 @@ final class StudioAudio {
         legacyTask?.cancel()
         legacyTask = nil
         runTask?.cancel()
-        runTask = nil
-    }
-
-    /// Gracefully ends mic capture and lets the recognizer flush the last spoken words (up to ~550ms)
-    /// before tearing down, so short 3-10s recordings always capture the full spoken sentence.
-    func stopAndFlush(maxWaitMs: UInt64 = 550) async {
-        guard isRunning else { return }
-        isRunning = false
-        cleanupEngine()
-        if let task = runTask {
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { await task.value }
-                group.addTask { try? await Task.sleep(nanoseconds: maxWaitMs * 1_000_000) }
-                _ = await group.next()
-                group.cancelAll()
-            }
-            task.cancel()
-        }
-        legacyTask?.cancel()
-        legacyTask = nil
         runTask = nil
     }
 
@@ -178,61 +156,13 @@ final class StudioAudio {
                 let isFinal = result?.isFinal ?? false
                 let hasError = err != nil
                 Task { @MainActor [weak self] in
-                    if !text.isEmpty {
-                        if isFinal {
-                            self?.onTranscript?(text)
-                        } else {
-                            self?.onVolatileTranscript?(text)
-                        }
+                    if !text.isEmpty, isFinal {
+                        self?.onTranscript?(text)
                     }
                     if isFinal || hasError {
                         finishOnce()
                     }
                 }
-            }
-        }
-    }
-
-    /// Post-stop backup transcription directly from a recorded `.mp4` file (uses on-device `SFSpeechRecognizer`).
-    static func transcribeMediaFile(_ url: URL, timeoutSeconds: Double = 3.0) async -> String {
-        guard await requestSpeechRecognitionAccess() else { return "" }
-        guard let recognizer = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
-              recognizer.isAvailable else {
-            return ""
-        }
-        let req = SFSpeechURLRecognitionRequest(url: url)
-        req.shouldReportPartialResults = true
-        if recognizer.supportsOnDeviceRecognition {
-            req.requiresOnDeviceRecognition = true
-        }
-
-        return await withCheckedContinuation { (cont: CheckedContinuation<String, Never>) in
-            var resumed = false
-            var best = ""
-            var task: SFSpeechRecognitionTask?
-
-            let finishOnce: @MainActor (String) -> Void = { value in
-                guard !resumed else { return }
-                resumed = true
-                task?.cancel()
-                cont.resume(returning: value)
-            }
-
-            task = recognizer.recognitionTask(with: req) { result, err in
-                let text = result?.bestTranscription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let isFinal = result?.isFinal ?? false
-                let hasError = err != nil
-                Task { @MainActor in
-                    if !text.isEmpty { best = text }
-                    if isFinal || hasError {
-                        finishOnce(best)
-                    }
-                }
-            }
-
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: UInt64(timeoutSeconds * 1_000_000_000))
-                finishOnce(best)
             }
         }
     }
@@ -319,15 +249,8 @@ final class StudioAudio {
             do {
                 for try await result in transcriber.results {
                     let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !text.isEmpty else { continue }
-                    let isFinal = result.isFinal
-                    await MainActor.run {
-                        if isFinal {
-                            self?.onTranscript?(text)
-                        } else {
-                            self?.onVolatileTranscript?(text)
-                        }
-                    }
+                    guard !text.isEmpty, result.isFinal else { continue }
+                    await MainActor.run { self?.onTranscript?(text) }
                 }
             } catch is CancellationError {
                 // Expected on stop.

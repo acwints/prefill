@@ -20,35 +20,35 @@ public struct JevEndpoint: Equatable, Sendable {
         baseURLOverride: String? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> JevEndpoint? {
-        let customBase = nonEmpty(baseURLOverride) ?? nonEmpty(environment["JEV_BASE_URL"]) ?? nonEmpty(environment["TYPESAFE_BASE_URL"])
+        let customBase = ProviderResolver.nonEmpty(baseURLOverride) ?? ProviderResolver.nonEmpty(environment["JEV_BASE_URL"]) ?? ProviderResolver.nonEmpty(environment["TYPESAFE_BASE_URL"])
         if let customBase, let localURL = systemOneURL(base: customBase), isLoopback(localURL) {
             return JevEndpoint(
                 url: localURL,
-                apiKey: nonEmpty(typesafeApiKey) ?? nonEmpty(environment["TYPESAFE_API_KEY"]),
-                model: nonEmpty(modelOverride) ?? nonEmpty(environment["JEV_MODEL"]) ?? "laya",
+                apiKey: ProviderResolver.nonEmpty(typesafeApiKey) ?? ProviderResolver.nonEmpty(environment["TYPESAFE_API_KEY"]),
+                model: ProviderResolver.nonEmpty(modelOverride) ?? ProviderResolver.nonEmpty(environment["JEV_MODEL"]) ?? "laya",
                 providerName: "local"
             )
         }
 
-        let tsKey = nonEmpty(typesafeApiKey) ?? nonEmpty(environment["TYPESAFE_API_KEY"])
+        let tsKey = ProviderResolver.nonEmpty(typesafeApiKey) ?? ProviderResolver.nonEmpty(environment["TYPESAFE_API_KEY"])
         if let tsKey {
             let base = customBase ?? "https://api.typesafe.ai"
             if let url = systemOneURL(base: base) {
                 return JevEndpoint(
                     url: url,
                     apiKey: tsKey,
-                    model: nonEmpty(modelOverride) ?? nonEmpty(environment["JEV_MODEL"]) ?? "jev-1.13.0",
+                    model: ProviderResolver.nonEmpty(modelOverride) ?? ProviderResolver.nonEmpty(environment["JEV_MODEL"]) ?? "jev-1.13.0",
                     providerName: "typesafe"
                 )
             }
         }
 
-        let orKey = nonEmpty(openrouterApiKey) ?? nonEmpty(environment["OPENROUTER_API_KEY"])
-        if let orKey, let url = URL(string: nonEmpty(baseURLOverride) ?? "https://openrouter.ai/api/alpha/decisions") {
+        let orKey = ProviderResolver.nonEmpty(openrouterApiKey) ?? ProviderResolver.nonEmpty(environment["OPENROUTER_API_KEY"])
+        if let orKey, let url = URL(string: ProviderResolver.nonEmpty(baseURLOverride) ?? "https://openrouter.ai/api/alpha/decisions") {
             return JevEndpoint(
                 url: url,
                 apiKey: orKey,
-                model: nonEmpty(modelOverride) ?? nonEmpty(environment["JEV_MODEL"]) ?? "typesafe/jev-1.13",
+                model: ProviderResolver.nonEmpty(modelOverride) ?? ProviderResolver.nonEmpty(environment["JEV_MODEL"]) ?? "typesafe/jev-1.13",
                 providerName: "openrouter"
             )
         }
@@ -70,11 +70,6 @@ public struct JevEndpoint: Equatable, Sendable {
     private static func isLoopback(_ url: URL) -> Bool {
         guard let host = url.host?.lowercased() else { return false }
         return host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]"
-    }
-
-    private static func nonEmpty(_ s: String?) -> String? {
-        guard let t = s?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
-        return t
     }
 }
 
@@ -136,22 +131,19 @@ public struct JevAnswer: Equatable, Decodable, Sendable {
     public var confidence: Double?
     public var probabilities: [String: Double]?
     public var noul: Double?
-    public var score: Double?
 
     public init(
         type: String? = nil,
         choice: String? = nil,
         confidence: Double? = nil,
         probabilities: [String: Double]? = nil,
-        noul: Double? = nil,
-        score: Double? = nil
+        noul: Double? = nil
     ) {
         self.type = type
         self.choice = choice
         self.confidence = confidence
         self.probabilities = probabilities
         self.noul = noul
-        self.score = score
     }
 }
 

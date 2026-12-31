@@ -70,9 +70,4 @@ public enum SuggestionRouting {
             return .writer(route: route)
         }
     }
-
-    /// Jev failing never blocks a suggestion; the writer answers instead.
-    public static func afterJevFailure(mode: SuggestMode) -> Step {
-        .writer(route: nil)
-    }
 }

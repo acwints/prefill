@@ -12,7 +12,7 @@ final class VisionAndPrewarmTests: XCTestCase {
         XCTAssertTrue(cache.beginInFlight(key: key, screenText: "Build complete"))
         // Duplicate beginInFlight while active returns false so we never fire duplicate API calls.
         XCTAssertFalse(cache.beginInFlight(key: key, screenText: "Build complete"))
-        XCTAssertTrue(cache.hasInFlight(key: key))
+        XCTAssertEqual(cache.firstInFlightKey(in: [key]), key)
 
         async let waiter1 = cache.awaitInFlight(key: key)
         async let waiter2 = cache.awaitInFlight(key: key)
@@ -29,7 +29,7 @@ final class VisionAndPrewarmTests: XCTestCase {
         let (r1, r2) = await (waiter1, waiter2)
         XCTAssertEqual(r1?.suggestions, ["Ship it!", "Let's test this next."])
         XCTAssertEqual(r2?.suggestions, ["Ship it!", "Let's test this next."])
-        XCTAssertFalse(cache.hasInFlight(key: key))
+        XCTAssertNil(cache.firstInFlightKey(in: [key]))
         XCTAssertEqual(cache.lookup(key: key)?.suggestions, ["Ship it!", "Let's test this next."])
     }
 

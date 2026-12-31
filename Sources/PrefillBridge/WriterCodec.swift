@@ -19,7 +19,6 @@ public struct WriterInput: Sendable {
     public var browserHistoryTyped: String
     public var recentAccepted: [(field: String, text: String)]
     public var attachedImageJPEG: Data?
-    public var attachedImageNote: String?
     public var now: Date
 
     public init(
@@ -39,7 +38,6 @@ public struct WriterInput: Sendable {
         browserHistoryTyped: String = "",
         recentAccepted: [(field: String, text: String)] = [],
         attachedImageJPEG: Data? = nil,
-        attachedImageNote: String? = nil,
         now: Date = Date()
     ) {
         self.appName = appName
@@ -58,13 +56,11 @@ public struct WriterInput: Sendable {
         self.browserHistoryTyped = browserHistoryTyped
         self.recentAccepted = recentAccepted
         self.attachedImageJPEG = attachedImageJPEG
-        self.attachedImageNote = attachedImageNote
         self.now = now
     }
 }
 
 public enum WriterParseError: Error, Equatable, CustomStringConvertible, Sendable {
-    case network(String)
     case unreadableResponse
     case httpError(status: Int, message: String)
     case missingContent
@@ -72,7 +68,6 @@ public enum WriterParseError: Error, Equatable, CustomStringConvertible, Sendabl
 
     public var description: String {
         switch self {
-        case .network(let msg): return msg
         case .unreadableResponse: return "Unreadable API response"
         case .httpError(let status, let msg): return "API \(status): \(msg)"
         case .missingContent: return "No suggestions in response"
@@ -140,9 +135,7 @@ public enum WriterCodec {
             let lines = input.recentAccepted.map { "[\($0.field)] \($0.text.prefix(200))" }.joined(separator: "\n")
             parts.append("<previously_accepted_in_this_app>\n\(lines)\n</previously_accepted_in_this_app>")
         }
-        if let imgNote = input.attachedImageNote, !imgNote.isEmpty {
-            parts.append("<attached_screenshot>\(imgNote) Look closely at the attached image (especially anything circled, underlined, boxed, or pointed to with an arrow) and suggest \(count) concise, natural messages or prompts the user is about to type alongside this pasted image.</attached_screenshot>")
-        } else if input.attachedImageJPEG != nil {
+        if input.attachedImageJPEG != nil {
             parts.append("<attached_screenshot>The user just pasted this screenshot into the focused field. Look closely at what is shown (especially any highlighted/annotated area) and suggest \(count) concise, natural messages or prompts they are about to type about it.</attached_screenshot>")
         }
         let formatter = DateFormatter()
@@ -160,8 +153,7 @@ public enum WriterCodec {
         notes: String,
         dynamicNotes: String = "",
         userText: String,
-        imageJPEG: Data? = nil,
-        maxTokens: Int = 1200
+        imageJPEG: Data? = nil
     ) -> [String: Any] {
         let fullSystem = notes.isEmpty ? systemPrompt : systemPrompt + "\n\n<notes>\n\(notes)\n</notes>"
         let combinedUserText = dynamicNotes.isEmpty
@@ -188,7 +180,7 @@ public enum WriterCodec {
         }
         return [
             "model": model,
-            "max_tokens": maxTokens,
+            "max_tokens": 1200,
             "system": [[
                 "type": "text",
                 "text": fullSystem,
@@ -210,10 +202,8 @@ public enum WriterCodec {
         dynamicNotes: String = "",
         userText: String,
         imageJPEG: Data? = nil,
-        maxTokens: Int? = nil,
         jsonMode: Bool = true
     ) -> [String: Any] {
-        let resolvedMaxTokens = maxTokens ?? (jsonMode ? 320 : 1200)
         let notesSection = notes.isEmpty ? "" : "\n\n<notes>\n\(notes)\n</notes>"
         let fullSystem = systemPrompt + notesSection + "\nReturn JSON strictly matching {\"suggestions\": [\"...\"]}."
         let combinedUserText = dynamicNotes.isEmpty
@@ -230,7 +220,7 @@ public enum WriterCodec {
         }
         var body: [String: Any] = [
             "model": model,
-            "max_tokens": resolvedMaxTokens,
+            "max_tokens": jsonMode ? 320 : 1200,
             "messages": [
                 ["role": "system", "content": fullSystem],
                 ["role": "user", "content": userContent],

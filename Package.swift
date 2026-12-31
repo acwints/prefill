@@ -37,7 +37,6 @@ let package = Package(
             dependencies: [
                 "PrefillBridge",
                 .product(name: "AutocompleteCore", package: "AutocompleteCore"),
-                .product(name: "AppCompatibility", package: "AppCompatibility"),
                 .product(name: "TextInsertion", package: "TextInsertion"),
             ],
             path: "Tests/PrefillBridgeTests"

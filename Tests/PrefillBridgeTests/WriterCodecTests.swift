@@ -21,7 +21,6 @@ final class WriterCodecTests: XCTestCase {
             browserHistoryTyped: "",
             recentAccepted: [(field: "prompt", text: "ship it")],
             attachedImageJPEG: Data([0xFF, 0xD8, 0xFF]),
-            attachedImageNote: "The user drew red annotations on this screenshot.",
             now: Date(timeIntervalSince1970: 1_700_000_000)
         )
 
@@ -31,7 +30,7 @@ final class WriterCodecTests: XCTestCase {
         XCTAssertTrue(prompt.contains("placeholder=\"Ask anything...\""))
         XCTAssertTrue(prompt.contains("<recent_stream>"))
         XCTAssertTrue(prompt.contains("<previously_accepted_in_this_app>"))
-        XCTAssertTrue(prompt.contains("<attached_screenshot>The user drew red annotations"))
+        XCTAssertTrue(prompt.contains("<attached_screenshot>The user just pasted this screenshot"))
         XCTAssertTrue(prompt.contains("Return up to 3 suggestions."))
     }
 

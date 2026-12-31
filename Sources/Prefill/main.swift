@@ -5,7 +5,7 @@ import ServiceManagement
 import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate {
     let controller = Controller()
     private lazy var chat = Chat(stream: controller.stream)
     var item: NSStatusItem!
@@ -22,10 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let learnItem = NSMenuItem(title: "Learn from Typing", action: #selector(toggleLearn), keyEquivalent: "")
     let loginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
 
-    private lazy var settingsWindow = SettingsWindowController { [weak self] cfg in
-        self?.syncMenuWithConfig(cfg)
-        self?.controller.applyConfig(cfg)
-    }
+    private lazy var settingsWindow = SettingsWindowController()
 
     private lazy var onboardingWindow = OnboardingWindowController { [weak self] in
         self?.settingsWindow.show()
@@ -99,7 +96,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Prefill", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quickMenu = menu
-        panel.delegate = self
         chat.onUnread = { [weak self] in
             guard let self else { return }
             self.updateStatusIcon(enabled: self.controller.enabled, onAir: self.controller.stream.onAir, hasWarning: !self.controller.status.isEmpty)
@@ -110,10 +106,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             chat: chat,
             pause: pauseModel,
             appControl: controller.fieldControl,
-            onApply: { [weak self] cfg in
-                self?.syncMenuWithConfig(cfg)
-                self?.controller.applyConfig(cfg)
-            },
             onPermissions: { [weak self] in
                 self?.panel.performClose(nil)
                 self?.onboardingWindow.show()
@@ -178,9 +170,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc func resumePrefill() { controller.resume() }
 
-    func popoverDidShow(_ notification: Notification) { chat.panelOpen = true }
-    func popoverDidClose(_ notification: Notification) { chat.panelOpen = false }
-
     @objc private func togglePanel() {
         guard let button = item.button else { return }
         if NSApp.currentEvent?.type == .rightMouseUp, let quickMenu {
@@ -208,34 +197,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         updateStatusIcon(enabled: controller.enabled, onAir: controller.stream.onAir, hasWarning: !controller.status.isEmpty)
     }
 
-    @objc func toggleOnAir() {
-        var c = SettingsStore.shared.current
-        c.liveStream.toggle()
-        SettingsStore.shared.save(c)
-        controller.applyConfig(c)
-        syncMenuWithConfig(c)
-    }
-
-    @objc func toggleStudioMic() {
-        var c = SettingsStore.shared.current
-        c.studioMic.toggle()
-        SettingsStore.shared.save(c)
-        controller.applyConfig(c)
-        syncMenuWithConfig(c)
-    }
+    @objc func toggleOnAir() { SettingsStore.shared.modify { $0.liveStream.toggle() } }
+    @objc func toggleStudioMic() { SettingsStore.shared.modify { $0.studioMic.toggle() } }
+    @objc func toggleLearn() { SettingsStore.shared.modify { $0.learn.toggle() } }
 
     @objc func toggleLogin() {
         do {
             if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
         } catch { Log.write("login item: \(error)") }
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
-    }
-
-    @objc func toggleLearn() {
-        var c = SettingsStore.shared.current
-        c.learn.toggle()
-        SettingsStore.shared.save(c)
-        learnItem.state = c.learn ? .on : .off
     }
 
     @objc func openSettingsWindow() { settingsWindow.show() }

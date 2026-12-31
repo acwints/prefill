@@ -48,18 +48,6 @@ public struct PrewarmEntry: Equatable, Sendable {
     public var source: String
     public var screenFingerprint: String
     public var createdAt: Date
-
-    public init(
-        suggestions: [String],
-        source: String,
-        screenFingerprint: String,
-        createdAt: Date = Date()
-    ) {
-        self.suggestions = suggestions
-        self.source = source
-        self.screenFingerprint = screenFingerprint
-        self.createdAt = createdAt
-    }
 }
 
 /// A visible input element discovered on the frontmost window before the user clicks into it.
@@ -96,10 +84,6 @@ public struct DiscoveredField: Equatable, Sendable {
             placeholder: placeholder.isEmpty ? nil : placeholder,
             inBrowserChrome: false
         )
-    }
-
-    public var isSingleLine: Bool {
-        role == "AXTextField" || role == "AXSearchField" || role == "AXComboBox" || subrole == "AXSearchField" || cocoaRect.height <= 44
     }
 }
 
@@ -146,7 +130,6 @@ public enum HoverProximity {
 /// (so we never waste a head start), and a rolling per-minute speculation budget cap.
 public final class PrewarmCache: @unchecked Sendable {
     private struct InFlightSlot {
-        var screenFingerprint: String
         var startedAt: Date
         var waiters: [CheckedContinuation<PrewarmEntry?, Never>]
     }
@@ -332,7 +315,7 @@ public final class PrewarmCache: @unchecked Sendable {
         if let slot = inFlight[key], now.timeIntervalSince(slot.startedAt) < 25 {
             return false
         }
-        inFlight[key] = InFlightSlot(screenFingerprint: fp, startedAt: now, waiters: [])
+        inFlight[key] = InFlightSlot(startedAt: now, waiters: [])
         return true
     }
 
@@ -365,13 +348,6 @@ public final class PrewarmCache: @unchecked Sendable {
         for waiter in waiters {
             waiter.resume(returning: entry)
         }
-    }
-
-    public func hasInFlight(key: PrewarmKey, now: Date = Date()) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let slot = inFlight[key] else { return false }
-        return now.timeIntervalSince(slot.startedAt) < 25
     }
 
     /// Joins an already-running pre-warm request (or returns an already-cached entry immediately).
@@ -455,14 +431,6 @@ public final class PrewarmCache: @unchecked Sendable {
             }
         }
         return nil
-    }
-
-    public func invalidate(key: PrewarmKey) {
-        lock.lock()
-        entries.removeValue(forKey: key)
-        let waiters = inFlight.removeValue(forKey: key)?.waiters ?? []
-        lock.unlock()
-        for w in waiters { w.resume(returning: nil) }
     }
 
     /// Invalidates all entries for a `(bundleID, windowTitle)` across every fieldKey (e.g. after sending a message).

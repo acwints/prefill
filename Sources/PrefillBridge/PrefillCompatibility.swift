@@ -7,19 +7,6 @@ public struct FieldPolicyDecision: Equatable {
     public var shouldSuggest: Bool
     public var allowsLearning: Bool
     public var isBrowserChrome: Bool
-    public var policy: CompletionPolicy
-
-    public init(
-        shouldSuggest: Bool,
-        allowsLearning: Bool,
-        isBrowserChrome: Bool,
-        policy: CompletionPolicy
-    ) {
-        self.shouldSuggest = shouldSuggest
-        self.allowsLearning = allowsLearning
-        self.isBrowserChrome = isBrowserChrome
-        self.policy = policy
-    }
 }
 
 /// Bridges KeyType's `AppCompatibilityStore`, `SuffixOverlapGuard`, and `InsertionPlanner`
@@ -92,8 +79,7 @@ public enum PrefillCompatibility {
             return FieldPolicyDecision(
                 shouldSuggest: false,
                 allowsLearning: false,
-                isBrowserChrome: browserChrome,
-                policy: policy
+                isBrowserChrome: browserChrome
             )
         }
 
@@ -105,16 +91,14 @@ public enum PrefillCompatibility {
             return FieldPolicyDecision(
                 shouldSuggest: enabled,
                 allowsLearning: enabled && appPolicy.allowsTrainingDataCollection,
-                isBrowserChrome: true,
-                policy: appPolicy
+                isBrowserChrome: true
             )
         }
 
         return FieldPolicyDecision(
             shouldSuggest: policy.isCompletionEnabled,
             allowsLearning: policy.isCompletionEnabled && policy.allowsTrainingDataCollection,
-            isBrowserChrome: false,
-            policy: policy
+            isBrowserChrome: false
         )
     }
 

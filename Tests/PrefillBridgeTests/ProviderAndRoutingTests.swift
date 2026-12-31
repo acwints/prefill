@@ -190,7 +190,6 @@ final class SuggestionRoutingTests: XCTestCase {
             XCTAssertEqual(SuggestionRouting.afterJev(instant, needsReply: nil, mode: mode), .instant(suggestions: ["Grace"], route: "personal_fact"))
             XCTAssertEqual(SuggestionRouting.afterJev(.suppress(reason: "secret"), needsReply: nil, mode: mode), .suppress(reason: "secret"))
             XCTAssertEqual(SuggestionRouting.afterJev(.delegateToWriter(route: "prose"), needsReply: 0.1, mode: mode), .writer(route: "prose"))
-            XCTAssertEqual(SuggestionRouting.afterJevFailure(mode: mode), .writer(route: nil))
         }
     }
 

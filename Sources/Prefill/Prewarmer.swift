@@ -111,17 +111,9 @@ final class Prewarmer {
             role: field.role,
             subrole: field.subrole,
             descriptors: descriptors,
-            textBefore: "",
-            textAfter: "",
             screenBefore: page.text,
-            screenAfter: "",
             recentStream: recentStream,
-            inBrowserChrome: false,
-            anchorCocoaRect: nil,
             fieldCocoaRect: field.cocoaRect,
-            fieldAXRect: nil,
-            sampledBackground: nil,
-            pid: nil,
             rawContext: raw
         )
     }

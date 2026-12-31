@@ -70,13 +70,8 @@ enum Brain {
             o.text = String(text.prefix(4000))
             let enc = JSONEncoder()
             enc.dateEncodingStrategy = .iso8601
-            guard var data = try? enc.encode(o) else { return }
-            data.append(0x0A)
-            if let h = try? FileHandle(forWritingTo: observations) {
-                h.seekToEndOfFile(); h.write(data); try? h.close()
-            } else {
-                try? data.write(to: observations)
-            }
+            guard let data = try? enc.encode(o) else { return }
+            appendLine(data, to: observations)
             consolidateIfDue()
         }
     }
@@ -154,14 +149,6 @@ enum Brain {
         let stableText = stableChosen.map { "<note path=\"\($0.path)\">\n\($0.content)\n</note>" }.joined(separator: "\n")
         let dynamicText = dynamicChosen.map { "<note path=\"\($0.path)\">\n\($0.content)\n</note>" }.joined(separator: "\n")
         return (stableText, dynamicText)
-    }
-
-    /// Notes to put in front of the model for this field: everything if it fits, else the best matches.
-    static func relevant(for c: FieldContext, budget: Int = 24000) -> String {
-        let (stable, dynamic) = promptNotes(for: c, stableBudget: budget, dynamicBudget: max(4000, budget / 2))
-        if dynamic.isEmpty { return stable }
-        if stable.isEmpty { return dynamic }
-        return "\(stable)\n\(dynamic)"
     }
 
     private static func words(_ s: String) -> [String] {

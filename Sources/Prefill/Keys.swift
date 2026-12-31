@@ -153,24 +153,6 @@ final class Inserter {
         restoreDelayNanoseconds: 800_000_000
     )
 
-    private let directSynthesizer = SafeKeystrokeSynthesizer()
-
-    /// Types text directly via Unicode CGEvents without ever touching `NSPasteboard` — safe to run
-    /// right after the user presses `⌘V` to paste a recorded `.mp4` file so we never race with the
-    /// host app reading the video off the clipboard.
-    func typeDirectly(_ text: String) {
-        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty else { return }
-        Task.detached(priority: .userInitiated) { [directSynthesizer] in
-            var idx = cleaned.startIndex
-            while idx < cleaned.endIndex {
-                let end = cleaned.index(idx, offsetBy: 16, limitedBy: cleaned.endIndex) ?? cleaned.endIndex
-                directSynthesizer.type(String(cleaned[idx..<end]))
-                idx = end
-            }
-        }
-    }
-
     func insert(_ text: String, context: TextFieldContext?, excludedApps: [String]) {
         let plan: InsertionPlan
         if let context {

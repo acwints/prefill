@@ -84,10 +84,7 @@ public final class StreamBuffer: @unchecked Sendable {
         let domain = url.flatMap { URL(string: $0)?.host }
         let target = AppTarget(bundleIdentifier: bundleID, appName: "", windowTitle: windowTitle, domain: domain)
         let policy = PrefillCompatibility.store(excludedApps: excludedApps).policy(for: target)
-        if policy.excludesSecureField || !policy.allowsTrainingDataCollection {
-            return true
-        }
-        return false
+        return policy.excludesSecureField || !policy.allowsTrainingDataCollection
     }
 
     @discardableResult
@@ -147,12 +144,6 @@ public final class StreamBuffer: @unchecked Sendable {
             events.removeFirst(events.count - maxEvents)
         }
         return true
-    }
-
-    public func clear() {
-        lock.lock()
-        events.removeAll()
-        lock.unlock()
     }
 
     public func snapshot(now: Date = Date()) -> [StreamEvent] {

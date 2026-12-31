@@ -7,7 +7,7 @@ final class NewLineTriggerTests: XCTestCase {
             let blank = NewLineTrigger.isEligible(before: before, after: "", isSingleLine: false)
             XCTAssertEqual(KeybindingPolicy.resolve(
                 keyCode: KeybindingPolicy.keySpace, shift: false, hasModifiers: false,
-                mode: .smart, fieldIsEmpty: false, atEndOfLine: true,
+                mode: .smart, fieldIsEmpty: false,
                 onBlankTrailingLine: blank
             ), blank ? .accept : .passThrough)
         }

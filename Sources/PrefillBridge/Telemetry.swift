@@ -43,8 +43,6 @@ public struct TelemetryEvent: Codable, Equatable, Sendable {
 public struct TelemetrySummary: Equatable, Sendable {
     public var shown: Int
     public var accepted: Int
-    public var dismissed: Int
-    public var typedOver: Int
     public var suppressed: Int
     public var acceptRate: Double
     public var p50LatencyMs: Int
@@ -54,8 +52,6 @@ public struct TelemetrySummary: Equatable, Sendable {
     public static func compute(from events: [TelemetryEvent]) -> TelemetrySummary {
         var shown = 0
         var accepted = 0
-        var dismissed = 0
-        var typedOver = 0
         var suppressed = 0
         var allLatencies: [Int] = []
         var bySource: [String: [Int]] = [:]
@@ -68,13 +64,9 @@ public struct TelemetrySummary: Equatable, Sendable {
                 bySource[e.source, default: []].append(e.latencyMs)
             case .accepted:
                 accepted += 1
-            case .dismissed:
-                dismissed += 1
-            case .typedOver:
-                typedOver += 1
             case .suppressed:
                 suppressed += 1
-            case .error:
+            case .dismissed, .typedOver, .error:
                 break
             }
         }
@@ -88,8 +80,6 @@ public struct TelemetrySummary: Equatable, Sendable {
         return TelemetrySummary(
             shown: shown,
             accepted: accepted,
-            dismissed: dismissed,
-            typedOver: typedOver,
             suppressed: suppressed,
             acceptRate: rate,
             p50LatencyMs: percentile(allLatencies, p: 0.5),

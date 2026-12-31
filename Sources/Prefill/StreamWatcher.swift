@@ -47,9 +47,6 @@ final class StreamWatcher: NSObject {
     }
 
     var onAudioStatus: ((String?) -> Void)?
-    /// Fired when a new or updated screen event lands on a window so the controller
-    /// can speculatively pre-warm drafts before the user clicks into the input box.
-    var onScreenEvent: ((StreamEvent) -> Void)?
     /// Fired whenever a fresh `PageSnapshot` (visible text + discovered empty input rects) is ready.
     var onPageSnapshot: ((PageSnapshot) -> Void)?
 
@@ -254,7 +251,6 @@ final class StreamWatcher: NSObject {
                 )
                 if self.buffer.append(event, excludedApps: excluded) {
                     self.persistSnapshot()
-                    self.onScreenEvent?(event)
                 }
             }
         }
@@ -304,7 +300,6 @@ final class StreamWatcher: NSObject {
                 )
                 if self.buffer.append(event, excludedApps: excluded) {
                     self.persistSnapshot()
-                    self.onScreenEvent?(event)
                 }
             }
         }
@@ -426,7 +421,6 @@ final class StreamWatcher: NSObject {
         var used = 0
 
         let attrs = [kAXRoleAttribute, kAXSubroleAttribute, kAXValueAttribute, kAXTitleAttribute, kAXURLAttribute, kAXChildrenAttribute]
-        let inputRoles: Set<String> = ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"]
 
         while !queue.isEmpty, visited < maxNodes, Date() < deadline {
             let el = queue.removeFirst()
@@ -450,7 +444,7 @@ final class StreamWatcher: NSObject {
                 }
             }
 
-            if inputRoles.contains(role), fields.count < 12 {
+            if AXRoles.textInputs.contains(role), fields.count < 12 {
                 if let axRect = el.frame, axRect.width >= 40, axRect.height >= 16, axRect.width < 2400 {
                     let placeholder = el.string(kAXPlaceholderValueAttribute) ?? ""
                     let desc = el.string(kAXDescriptionAttribute) ?? ""

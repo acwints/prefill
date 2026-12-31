@@ -9,7 +9,6 @@ struct MenuBarPanel: View {
     @State private var unread = false
     @State private var excludedApps = SettingsStore.shared.current.excludedApps
     let appControl: AppFieldControl
-    let onApply: (Config) -> Void
     let onPermissions: () -> Void
 
     var body: some View {
@@ -20,7 +19,6 @@ struct MenuBarPanel: View {
                 Text("Settings").tag(2)
             }
             .onReceive(chat.unreadChanges) { unread = $0 }
-            .onChange(of: tab) { _, value in chat.tab = value }
             .pickerStyle(.segmented)
             .labelsHidden()
             .padding(.horizontal, 16)
@@ -34,17 +32,14 @@ struct MenuBarPanel: View {
                 if tab == 1 {
                     ScrollView {
                         AppSuggestionSettings(control: appControl, excludedApps: excludedApps) { appID in
-                            var config = SettingsStore.shared.current
-                            config.excludedApps.removeAll { $0 == appID }
-                            SettingsStore.shared.save(config)
-                            excludedApps = config.excludedApps
-                            onApply(config)
+                            SettingsStore.shared.modify { $0.excludedApps.removeAll { $0 == appID } }
+                            excludedApps = SettingsStore.shared.current.excludedApps
                         }
                         .padding(16)
                     }
                     .onAppear { excludedApps = SettingsStore.shared.current.excludedApps }
                 }
-                SettingsRootView(onApply: onApply, onPermissions: onPermissions)
+                SettingsRootView(onPermissions: onPermissions)
                     .opacity(tab == 2 ? 1 : 0)
                     .allowsHitTesting(tab == 2)
                     .disabled(tab != 2)
