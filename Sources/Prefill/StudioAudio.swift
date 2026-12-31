@@ -7,89 +7,119 @@ import Speech
 /// Runs completely locally on Apple Silicon with zero cloud audio cost.
 @MainActor
 final class StudioAudio {
+    private struct MicDenied: Error {}
     static let micDenied = "Grant Microphone access to Prefill for Studio Mic"
+
+    /// One run of the mic. Each start gets its own, so a run still finishing its last words can't disturb the next one.
+    @MainActor
+    final class Session {
+        fileprivate var task: Task<Void, Never>?
+        /// Stops the recognizer without waiting for a result.
+        var cancelRecognition: (() -> Void)?
+        private(set) var stopped = false
+        private var closed = false
+        private var endCapture: (() -> Void)?
+        private var unfinished = ""
+        private let onTranscript: (String) -> Void
+
+        fileprivate init(onTranscript: @escaping (String) -> Void) { self.onTranscript = onTranscript }
+
+        /// Call right before the mic opens. `endCapture` releases the mic and tells the recognizer the audio is over.
+        func open(endCapture: @escaping () -> Void) throws {
+            if stopped || closed { throw CancellationError() }
+            self.endCapture = endCapture
+        }
+
+        func heard(_ text: String, isFinal: Bool) {
+            let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !closed, !text.isEmpty else { return }
+            unfinished = isFinal ? "" : text
+            if isFinal { onTranscript(text) }
+        }
+
+        func releaseMic() {
+            endCapture?()
+            endCapture = nil
+        }
+
+        fileprivate func stop(limit: Duration) {
+            stopped = true
+            guard endCapture != nil else { return close() }
+            releaseMic()
+            Task {
+                try? await Task.sleep(for: limit)
+                close()
+            }
+        }
+
+        /// Ends the run, keeping words the recognizer never marked final.
+        fileprivate func close() {
+            guard !closed else { return }
+            closed = true
+            releaseMic()
+            if !unfinished.isEmpty { onTranscript(unfinished) }
+            cancelRecognition?()
+            task?.cancel()
+        }
+    }
 
     var onTranscript: ((String) -> Void)?
     var onStatus: ((String?) -> Void)?
-    private(set) var isRunning = false
 
-    private var runTask: Task<Void, Never>?
-    private var engine: AVAudioEngine?
-    private var continuation: Any?
-    private var legacyRequest: SFSpeechAudioBufferRecognitionRequest?
-    private var legacyTask: SFSpeechRecognitionTask?
+    private let finishLimit: Duration
+    private let listen: @MainActor (Session) async throws -> Void
+    private var session: Session?
+
+    init(finishLimit: Duration = .seconds(2), listen: @escaping @MainActor (Session) async throws -> Void = StudioAudio.listen) {
+        self.finishLimit = finishLimit
+        self.listen = listen
+    }
 
     func start() {
-        guard !isRunning else { return }
-        isRunning = true
+        guard session == nil else { return }
+        let session = Session { [weak self] in self?.onTranscript?($0) }
+        self.session = session
         onStatus?(nil)
 
-        runTask = Task { [weak self] in
-            guard let self else { return }
-            let granted = await Self.requestMicAccess()
-            guard granted, !Task.isCancelled else {
-                self.isRunning = false
-                if !granted {
-                    self.onStatus?(Self.micDenied)
-                    Log.write("studio-mic: microphone permission denied")
-                }
-                return
-            }
-
-            var usedModern = false
-            #if compiler(>=6.2)
-            if #available(macOS 26, *) {
-                do {
-                    try await self.runSpeechAnalyzer()
-                    usedModern = true
-                } catch is CancellationError {
-                    usedModern = true
-                } catch {
-                    Log.write("studio-mic SpeechAnalyzer unavailable (\(error.localizedDescription)) — falling back to SFSpeechRecognizer")
-                    self.cleanupEngine()
+        session.task = Task { [weak self, listen] in
+            do {
+                try await listen(session)
+            } catch is MicDenied {
+                Log.write("studio-mic: microphone permission denied")
+                self?.onStatus?(Self.micDenied)
+            } catch {
+                if !session.stopped {
+                    Log.write("studio-mic error: \(error)")
+                    self?.onStatus?("Studio Mic: \(error.localizedDescription)")
                 }
             }
-            #endif
-
-            if !usedModern, !Task.isCancelled {
-                do {
-                    try await self.runSFSpeechRecognizer()
-                } catch is CancellationError {
-                    // Expected on stop.
-                } catch {
-                    Log.write("studio-mic SFSpeechRecognizer error: \(error)")
-                    self.onStatus?("Studio Mic: \(error.localizedDescription)")
-                }
-            }
-
-            self.cleanupEngine()
-            self.isRunning = false
+            session.close()
+            if self?.session === session { self?.session = nil }
         }
     }
 
+    /// Releases the mic at once. The last words still arrive, within `finishLimit`.
     func stop() {
-        isRunning = false
-        cleanupEngine()
-        legacyTask?.cancel()
-        legacyTask = nil
-        runTask?.cancel()
-        runTask = nil
+        session?.stop(limit: finishLimit)
+        session = nil
     }
 
-    private func cleanupEngine() {
-        if let engine {
-            engine.inputNode.removeTap(onBus: 0)
-            engine.stop()
-            self.engine = nil
-        }
-        legacyRequest?.endAudio()
-        legacyRequest = nil
+    private static func listen(_ session: Session) async throws {
+        guard await requestMicAccess() else { throw MicDenied() }
+
         #if compiler(>=6.2)
         if #available(macOS 26, *) {
-            (continuation as? AsyncStream<AnalyzerInput>.Continuation)?.finish()
+            do {
+                return try await runSpeechAnalyzer(session)
+            } catch {
+                if session.stopped { return }
+                Log.write("studio-mic SpeechAnalyzer unavailable (\(error.localizedDescription)) — falling back to SFSpeechRecognizer")
+                session.releaseMic()
+            }
         }
         #endif
-        continuation = nil
+
+        try await runSFSpeechRecognizer(session)
     }
 
     private static func requestSpeechRecognitionAccess() async -> Bool {
@@ -107,8 +137,8 @@ final class StudioAudio {
         }
     }
 
-    private func runSFSpeechRecognizer() async throws {
-        guard await Self.requestSpeechRecognitionAccess() else {
+    private static func runSFSpeechRecognizer(_ session: Session) async throws {
+        guard await requestSpeechRecognitionAccess() else {
             throw NSError(domain: "Prefill.StudioAudio", code: 10, userInfo: [
                 NSLocalizedDescriptionKey: "Grant Speech Recognition access to Prefill in System Settings"
             ])
@@ -125,7 +155,6 @@ final class StudioAudio {
         if recognizer.supportsOnDeviceRecognition {
             req.requiresOnDeviceRecognition = true
         }
-        self.legacyRequest = req
 
         let audioEngine = AVAudioEngine()
         let inputNode = audioEngine.inputNode
@@ -135,8 +164,11 @@ final class StudioAudio {
                 NSLocalizedDescriptionKey: "No active microphone input format"
             ])
         }
-        self.engine = audioEngine
-
+        try session.open {
+            inputNode.removeTap(onBus: 0)
+            audioEngine.stop()
+            req.endAudio()
+        }
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
             req.append(buffer)
         }
@@ -151,19 +183,18 @@ final class StudioAudio {
                 resumed = true
                 cont.resume()
             }
-            self.legacyTask = recognizer.recognitionTask(with: req) { [weak self] result, err in
-                let text = result?.bestTranscription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let task = recognizer.recognitionTask(with: req) { result, err in
+                let text = result?.bestTranscription.formattedString ?? ""
                 let isFinal = result?.isFinal ?? false
                 let hasError = err != nil
-                Task { @MainActor [weak self] in
-                    if !text.isEmpty, isFinal {
-                        self?.onTranscript?(text)
-                    }
+                Task { @MainActor in
+                    session.heard(text, isFinal: isFinal)
                     if isFinal || hasError {
                         finishOnce()
                     }
                 }
             }
+            session.cancelRecognition = { task.cancel() }
         }
     }
 
@@ -180,7 +211,7 @@ final class StudioAudio {
 
     #if compiler(>=6.2)
     @available(macOS 26, *)
-    private func runSpeechAnalyzer() async throws {
+    private static func runSpeechAnalyzer(_ session: Session) async throws {
         guard SpeechTranscriber.isAvailable else {
             throw NSError(domain: "Prefill.StudioAudio", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: "On-device SpeechTranscriber is unavailable on this Mac"
@@ -236,8 +267,6 @@ final class StudioAudio {
             : AVAudioConverter(from: inputFormat, to: targetFormat)
 
         let (stream, cont) = AsyncStream<AnalyzerInput>.makeStream()
-        self.engine = audioEngine
-        self.continuation = cont
 
         let analyzer = SpeechAnalyzer(
             modules: [transcriber],
@@ -245,12 +274,15 @@ final class StudioAudio {
         )
         try await analyzer.prepareToAnalyze(in: targetFormat)
 
-        let resultsTask = Task { [weak self] in
+        try session.open {
+            inputNode.removeTap(onBus: 0)
+            audioEngine.stop()
+            cont.finish()
+        }
+        let resultsTask = Task {
             do {
                 for try await result in transcriber.results {
-                    let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !text.isEmpty, result.isFinal else { continue }
-                    await MainActor.run { self?.onTranscript?(text) }
+                    session.heard(String(result.text.characters), isFinal: result.isFinal)
                 }
             } catch is CancellationError {
                 // Expected on stop.
