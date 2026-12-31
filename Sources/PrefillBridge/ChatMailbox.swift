@@ -5,6 +5,7 @@ public struct ChatMailbox: Equatable, Sendable {
     public init(messages: [ChatMessage] = []) { self.messages = messages }
     public var unreadCount: Int { messages.filter { $0.role == "assistant" && $0.readAt == nil && $0.archivedAt == nil }.count }
     public var inbox: [ChatMessage] { messages.filter { $0.archivedAt == nil } }
+    public var archived: [ChatMessage] { messages.filter { $0.archivedAt != nil } }
     public mutating func append(_ message: ChatMessage) { messages.append(message) }
     public mutating func markRead(_ id: UUID, read: Bool = true) {
         guard let index = messages.firstIndex(where: { $0.id == id }) else { return }
@@ -17,6 +18,10 @@ public struct ChatMailbox: Equatable, Sendable {
         guard let index = messages.firstIndex(where: { $0.id == id }) else { return }
         messages[index].archivedAt = Date()
         messages[index].readAt = Date()
+    }
+    public mutating func restore(_ id: UUID) {
+        guard let index = messages.firstIndex(where: { $0.id == id }) else { return }
+        messages[index].archivedAt = nil
     }
     public mutating func archiveAll() {
         for id in messages.filter({ $0.archivedAt == nil }).map(\.id) { archive(id) }

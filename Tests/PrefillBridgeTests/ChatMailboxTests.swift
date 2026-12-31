@@ -32,6 +32,17 @@ final class ChatMailboxTests: XCTestCase {
         box.markRead(fresh.id, read: false)
         XCTAssertEqual(box.unreadCount, 1)
     }
+    func testArchivedMessageCanMoveBackToTheInbox() {
+        let a = ChatMessage(role: "assistant", text: "First")
+        let b = ChatMessage(role: "assistant", text: "Second")
+        var box = ChatMailbox(messages: [a, b])
+        box.archiveAll()
+        XCTAssertEqual(box.archived.map(\.id), [a.id, b.id])
+        box.restore(a.id)
+        XCTAssertEqual(box.inbox.map(\.id), [a.id])
+        XCTAssertEqual(box.archived.map(\.id), [b.id])
+        XCTAssertEqual(box.unreadCount, 0)
+    }
     func testDeleteUndoPreservesIdentityAndArchiveState() throws {
         let a = ChatMessage(role: "assistant", text: "First")
         var box = ChatMailbox(messages: [a])

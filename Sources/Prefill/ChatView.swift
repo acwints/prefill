@@ -4,27 +4,34 @@ import SwiftUI
 
 struct ChatView: View {
     @ObservedObject var chat: Chat
+    @State private var showsArchive = false
+    private var shown: [ChatMessage] { showsArchive ? chat.archived : chat.inbox }
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Inbox").font(.headline)
+                Text(showsArchive ? "Archive" : "Inbox").font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Menu {
-                    Button("Mark all as read") { chat.markAllRead() }.disabled(chat.unreadCount == 0)
-                    Button("Archive all") { chat.archiveAll() }.disabled(chat.visibleMessages.isEmpty)
+                    if showsArchive {
+                        Button("Show Inbox") { showsArchive = false }
+                    } else {
+                        Button("Mark All as Read") { chat.markAllRead() }.disabled(chat.unreadCount == 0)
+                        Button("Archive All") { chat.archiveAll() }.disabled(chat.inbox.isEmpty)
+                        Button("Show Archive") { showsArchive = true }.disabled(chat.archived.isEmpty)
+                    }
                 } label: { Image(systemName: "ellipsis").frame(width: 40, height: 40) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .help("Inbox actions").accessibilityLabel("Inbox actions")
+                .help("Inbox Actions").accessibilityLabel("Inbox Actions")
             }.padding(.leading, 16).padding(.trailing, 8)
 
             ScrollView {
                 LazyVStack(spacing: 4) {
-                    if chat.visibleMessages.isEmpty {
+                    if shown.isEmpty {
                         Text("No messages yet").font(.callout).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity).padding(.vertical, 48)
                     }
-                    ForEach(chat.visibleMessages.reversed()) { message in
+                    ForEach(shown.reversed()) { message in
                         messageRow(message)
                     }
                 }.padding(.horizontal, 8)
@@ -83,8 +90,12 @@ struct ChatView: View {
     }
 
     @ViewBuilder private func messageActions(_ message: ChatMessage, unread: Bool) -> some View {
-        Button(unread ? "Mark as read" : "Mark as unread") { chat.markRead(message.id, read: unread) }
-        Button("Archive") { chat.archive(message.id) }
+        if message.archivedAt == nil {
+            Button(unread ? "Mark as Read" : "Mark as Unread") { chat.markRead(message.id, read: unread) }
+            Button("Archive") { chat.archive(message.id) }
+        } else {
+            Button("Move to Inbox") { chat.restore(message.id) }
+        }
         Divider()
         Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(message.text, forType: .string) }
         Button("Delete", role: .destructive) { chat.delete(message.id) }

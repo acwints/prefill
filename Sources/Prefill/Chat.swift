@@ -8,7 +8,8 @@ final class Chat: ObservableObject {
     @Published private var mailbox = ChatMailbox()
     @Published private(set) var deletedMessage: ChatMessage?
     var messages: [ChatMessage] { mailbox.messages }
-    var visibleMessages: [ChatMessage] { mailbox.inbox }
+    var inbox: [ChatMessage] { mailbox.inbox }
+    var archived: [ChatMessage] { mailbox.archived }
     var unreadCount: Int { mailbox.unreadCount }
     var unread: Bool { unreadCount > 0 }
     var unreadChanges: AnyPublisher<Bool, Never> {
@@ -33,10 +34,11 @@ final class Chat: ObservableObject {
     private var lastCheck = Date.distantPast
     private var lastAttempt = Date.distantPast
     private var lastMessage = Date.distantPast
-    private let file = Paths.dir.appendingPathComponent("chat/history.json")
+    private let file: URL
 
-    init(stream: StreamWatcher) {
+    init(stream: StreamWatcher, file: URL = Paths.dir.appendingPathComponent("chat/history.json")) {
         self.stream = stream
+        self.file = file
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([ChatMessage].self, from: data) {
             mailbox = ChatMailbox(messages: saved)
@@ -56,6 +58,7 @@ final class Chat: ObservableObject {
     func markRead(_ id: UUID, read: Bool = true) { mailbox.markRead(id, read: read); saveMailbox() }
     func markAllRead() { mailbox.markAllRead(); saveMailbox() }
     func archive(_ id: UUID) { mailbox.archive(id); saveMailbox() }
+    func restore(_ id: UUID) { mailbox.restore(id); saveMailbox() }
     func archiveAll() { mailbox.archiveAll(); saveMailbox() }
     func delete(_ id: UUID) { deletedMessage = mailbox.remove(id); saveMailbox() }
     func undoDelete() {

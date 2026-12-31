@@ -7,7 +7,7 @@ import XCTest
 final class MenuBarPanelTests: XCTestCase {
     func testSettingsControlsRespondOnlyWhileTheirTabShows() throws {
         let panel = MenuBarPanel(
-            chat: Chat(stream: StreamWatcher()),
+            chat: Chat(stream: StreamWatcher(), file: FileManager.default.temporaryDirectory.appendingPathComponent("MenuBarPanelTests-\(UUID().uuidString)/history.json")),
             pause: PauseModel(),
             appControl: AppFieldControl(),
             onPermissions: {}
